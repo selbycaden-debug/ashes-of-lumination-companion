@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { start } from "../server/index.js";
-import { reduce, viewFor } from "../server/table.mjs";
+import { freshTable, reduce, viewFor } from "../server/table.mjs";
+import WebSocket from "ws";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { ROLES, applyForcedDeal, blankState, resolveAshFall, setAshTouched, startRound, submitPlayerAction } from "../sim/dist/engine.js";
@@ -283,8 +284,17 @@ test("new faction symbols, remnant portraits, and Ashen immunity to Ash and Mire
   assert.equal(hash("public/symbols/symbol-unaligned-128.webp"), "4b7ba99d98e9b3e196c0981734c817af5c74683c6ddc5e5af4cfc88db16dcaae");
   assert.equal(hash("public/portraits-remnant/the-ashen-child-remnant.webp"), "c227d4a90cf26130b784ce2243e16cbfafe31bb4f2df5ef380f2e789919f613a");
   const slugs = fs.readdirSync("public/portraits").filter((name) => name.endsWith(".webp")).map((name) => name.replace(/\.webp$/, ""));
-  assert.equal(slugs.length, 26);
+  assert.equal(slugs.length, 28);
+  assert.ok(slugs.includes("the-luminary-paradox"));
+  assert.ok(slugs.includes("the-luminary-paradox-lumen"));
+  assert.ok(slugs.includes("the-luminary-paradox-ashen"));
   for (const slug of slugs) assert.equal(fs.existsSync(`public/portraits-remnant/${slug}-remnant.webp`), true, slug);
+  for (const file of [
+    "public/portraits/the-luminary-paradox-lumen.webp",
+    "public/portraits/the-luminary-paradox-ashen.webp",
+    "public/portraits-remnant/the-luminary-paradox-lumen-remnant.webp",
+    "public/portraits-remnant/the-luminary-paradox-ashen-remnant.webp",
+  ]) assert.ok(fs.statSync(file).size > 1000, file);
 
   let state = applyForcedDeal(blankState(), [
     { name: "Tor", roleId: "the-ashen-tyrant", ashTouched: true },
@@ -408,7 +418,10 @@ function assignedToSomeoneElse(node, names, selfName) {
 test("players can read all 26 roles during the game without learning who holds them", async () => {
   const { port, close } = await start(0);
   try {
-    const { players } = await seated(port, ["Ava", "Ben", "Cara", "Dee", "Eli"]);
+    const { gmToken, players } = await seated(port, ["Ava", "Ben", "Cara", "Dee", "Eli"]);
+    const gmCatalogue = (await call(port, "/api/state", { token: gmToken })).data;
+    assert.equal(gmCatalogue.catalogue.length, 26);
+    assert.equal(gmCatalogue.catalogue.some((role) => role.holder || role.playerId || role.inPlay || role.count), false);
     for (const player of players) {
       const view = (await call(port, "/api/state", { token: player.token })).data;
       assert.equal(view.phase, "ashFall");
@@ -424,6 +437,286 @@ test("players can read all 26 roles during the game without learning who holds t
       assert.equal(assignedToSomeoneElse(withoutMind, names, view.you.name), false);
       if (view.you.roleId !== "the-ashen-mind") assert.equal(mindList, undefined);
     }
+  } finally {
+    await close();
+  }
+});
+
+const dayExtras = { chats: [], statements: [], code: "DAY" };
+
+function idOf(state, name) {
+  return state.players.find((player) => player.name === name).id;
+}
+
+function openNight(seats, designDefaults = { D47: false }) {
+  let state = applyForcedDeal({ ...blankState(), designDefaults }, seats);
+  if (!state.dealt) throw new Error(state.log.map((line) => line.text).join(" | "));
+  state = reduce({ ...state, holdWin: true }, { type: "start" });
+  return state;
+}
+
+function toDay(state, dead = []) {
+  for (const name of dead) state = reduce(state, { type: "gm-kill", playerId: idOf(state, name) });
+  state = reduce(state, { type: "resolve" });
+  assert.equal(state.phase, "lumination");
+  return state;
+}
+
+function playerView(state, name) {
+  const player = state.players.find((item) => item.name === name);
+  return viewFor(state, { kind: "player", playerId: player.id, name }, dayExtras);
+}
+
+function gmView(state) {
+  return viewFor(state, { kind: "gm", name: "Caden" }, dayExtras);
+}
+
+test("The Self Known can choose and submit a day question during Lumination", () => {
+  let state = toDay(openNight([
+    { name: "Know", roleId: "the-self-known" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]));
+  const item = playerView(state, "Know").menu.find((entry) => entry.ability === "question");
+  assert.equal(item.kind, "question");
+  assert.ok(item.targets.some((target) => target.name === "Tor"));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Know"), ability: "question", targetId: idOf(state, "Tor"), roleId: "the-ashen-tyrant" });
+  assert.ok(playerView(state, "Know").menu.some((entry) => entry.text === "Action submitted"));
+  const gm = gmView(state);
+  assert.match(gm.ashfallSummary.headline, /Day summary/);
+  assert.ok(gm.nightActions.some((action) => action.plain.includes("Know") && /question/i.test(action.plain)));
+  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Know"), ability: "question", targetId: idOf(state, "Tor"), roleId: "the-ashen-tyrant" }), /Action submitted/);
+});
+
+test("Sunmark Shooter can choose and submit a day shot during Lumination", () => {
+  let state = toDay(openNight([
+    { name: "Sun", roleId: "sunmark-shooter" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]));
+  const item = playerView(state, "Sun").menu.find((entry) => entry.ability === "shot");
+  assert.equal(item.kind, "target");
+  assert.ok(item.targets.some((target) => target.name === "Tor"));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Tor") });
+  assert.ok(playerView(state, "Sun").menu.some((entry) => entry.text === "Action submitted"));
+  assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Sun") && action.plain.includes("shot") && action.plain.includes("Tor")));
+  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Ann") }), /Action submitted/);
+});
+
+test("The Necroreclaimer can choose and submit a day summon during Lumination", () => {
+  let state = openNight([
+    { name: "Nec", roleId: "the-necroreclaimer" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]);
+  state = toDay(state, ["Ann", "Ben"]);
+  const item = playerView(state, "Nec").menu.find((entry) => entry.ability === "summon");
+  assert.equal(item.kind, "targets2");
+  assert.ok(item.targets.some((target) => target.name === "Ann"));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Nec"), ability: "summon", targetId: idOf(state, "Ann"), targetId2: idOf(state, "Ben") });
+  assert.ok(playerView(state, "Nec").menu.some((entry) => entry.text === "Action submitted"));
+  assert.ok(gmView(state).nightActions.some((action) => /summon/i.test(action.plain) && action.plain.includes("Ann") && action.plain.includes("Ben")));
+  assert.ok(state.summonedIds.includes(idOf(state, "Ann")) && state.summonedIds.includes(idOf(state, "Ben")));
+});
+
+test("The Red Scar can choose and submit a day kill during Lumination, including the first day", () => {
+  assert.equal(freshTable().designDefaults.D47, false);
+  const seats = [
+    { name: "Red", roleId: "the-red-scar" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ];
+  let state = toDay(openNight(seats));
+  assert.equal(state.round, 1);
+  const item = playerView(state, "Red").menu.find((entry) => entry.ability === "dayKill");
+  assert.equal(item.id, "scar");
+  assert.ok(item.targets.some((target) => target.name === "Ann"));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Red"), ability: "dayKill", targetId: idOf(state, "Ann") });
+  assert.equal(state.players.find((player) => player.name === "Red").charges, 0);
+  const sheet = gmView(state);
+  const action = sheet.nightActions.find((row) => row.plain.includes("secret day kill") && row.plain.includes("Ann"));
+  assert.ok(action);
+  assert.equal(JSON.stringify(playerView(state, "Ann")).includes("secret day kill"), false);
+  state = reduce(state, { type: "edit-night", actionId: action.id, void: true });
+  assert.equal(gmView(state).nightActions.find((row) => row.id === action.id).skip, true);
+  state = reduce(state, { type: "edit-night", actionId: action.id, undo: true });
+  state = reduce(state, { type: "resolve" });
+  assert.equal(state.players.find((player) => player.name === "Ann").alive, false);
+
+  let blocked = toDay(openNight(seats, { D47: true }));
+  const charges = blocked.players.find((player) => player.name === "Red").charges;
+  blocked = reduce(blocked, { type: "submit", playerId: idOf(blocked, "Red"), ability: "dayKill", targetId: idOf(blocked, "Ann") });
+  assert.equal(blocked.actions.some((row) => row.label.includes("Red Scar")), false);
+  assert.equal(blocked.players.find((player) => player.name === "Red").charges, charges);
+  assert.match(blocked.log.map((line) => line.text).join("\n"), /Not submitted/);
+});
+
+test("The Syndic can choose and submit day invites during Lumination", () => {
+  let state = toDay(openNight([
+    { name: "Syn", roleId: "the-syndic" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]));
+  const item = playerView(state, "Syn").menu.find((entry) => entry.ability === "invites");
+  assert.equal(item.kind, "multi");
+  assert.ok(item.targets.some((target) => target.name === "Ann"));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ann")] });
+  assert.ok(playerView(state, "Syn").menu.some((entry) => entry.text === "Action submitted"));
+  assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Syn") && action.plain.includes("invited Ann")));
+  assert.ok(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"));
+  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ben")] }), /Action submitted/);
+});
+
+test("The Echo Thief can submit a copied day ability during Lumination", () => {
+  let state = toDay(openNight([
+    { name: "Echo", roleId: "the-echo-thief" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Red", roleId: "the-red-scar" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+  ]));
+  state = {
+    ...state,
+    echoCopyRoleId: "the-red-scar",
+    players: state.players.map((player) => (player.name === "Echo" ? { ...player, charges: 1 } : player)),
+  };
+  const item = playerView(state, "Echo").menu.find((entry) => entry.ability === "dayKill");
+  assert.ok(item);
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Echo"), ability: "dayKill", targetId: idOf(state, "Ann") });
+  assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Echo") && action.plain.includes("secret day kill")));
+  assert.ok(playerView(state, "Echo").menu.some((entry) => entry.text === "Action submitted"));
+});
+
+test("the GM sets the Paradox to full Ashen or full Lumen and the player, Mind list, and recap follow", () => {
+  let state = applyForcedDeal(blankState(), [
+    { name: "Ava", roleId: "the-luminary-paradox" },
+    { name: "Ben", roleId: "the-ashen-tyrant" },
+    { name: "Cara", roleId: "the-ashen-mind" },
+    { name: "Dee", roleId: "voice-of-the-accord" },
+    { name: "Eli", roleId: "the-lumen-guard" },
+  ]);
+  state = { ...state, holdWin: true };
+  const para = () => state.players.find((player) => player.name === "Ava");
+  assert.equal(playerView(state, "Ava").you.paradoxForm, "split");
+  assert.match(playerView(state, "Ava").you.win, /split/);
+  state = reduce(state, { type: "ash-touched", playerId: para().id });
+  assert.equal(para().ashTouched, true);
+  state = reduce(state, { type: "paradox-form", form: "ashen" });
+  assert.equal(para().team, "Ashen");
+  assert.equal(para().ashTouched, false);
+  let view = playerView(state, "Ava");
+  assert.equal(view.you.alignment, "Ashen");
+  assert.match(view.you.ability, /full Ashen/);
+  assert.match(view.you.win, /Win with the Ashen/);
+  assert.ok(view.you.teammates.includes("Ben"));
+  assert.equal(gmView(state).suggestedWinner, "ashen");
+  state = reduce(state, { type: "gm-mire", playerId: para().id });
+  assert.equal(Boolean(para().gmMire), false);
+  state = reduce(state, { type: "ash-touched", playerId: para().id });
+  assert.equal(para().ashTouched, false);
+  state = reduce(state, { type: "start" });
+  const kill = playerView(state, "Ava").menu.find((entry) => entry.ability === "kill");
+  assert.ok(kill.targets.some((target) => target.name === "Dee"));
+  state = reduce(state, { type: "submit", playerId: para().id, ability: "kill", targetId: idOf(state, "Dee") });
+  assert.ok(gmView(state).nightActions.some((action) => /Paradox night kill/.test(action.plain) && action.plain.includes("Dee")));
+  assert.match(playerView(state, "Cara").mindList.find((row) => row.name === "Ava").roleName, /full Ashen/);
+  state = reduce(state, { type: "paradox-form", form: "lumen" });
+  view = playerView(state, "Ava");
+  assert.equal(view.you.alignment, "Lumen");
+  assert.equal(view.you.paradoxForm, "lumen");
+  assert.match(view.you.ability, /full Lumen/);
+  assert.match(view.you.win, /Win with the Lumen/);
+  assert.equal(view.menu.some((entry) => entry.ability === "kill"), false);
+  assert.match(playerView(state, "Cara").mindList.find((row) => row.name === "Ava").roleName, /full Lumen/);
+  assert.equal(gmView(state).suggestedWinner, null);
+  state = reduce(state, { type: "paradox-form", form: "split" });
+  assert.equal(playerView(state, "Ava").you.paradoxForm, "split");
+  assert.equal(para().team, "Lumen");
+  state = reduce(state, { type: "paradox-form", form: "ashen" });
+  state = reduce(state, { type: "end-game", winner: "ashen", confirm: true });
+  const recap = gmView(state).recap;
+  assert.ok(recap.paradox.some((line) => line.includes("Ava") && line.includes("full Ashen")));
+  assert.ok(recap.paradox.some((line) => line.includes("full Lumen")));
+  assert.ok(recap.paradox.some((line) => line.includes("split")));
+  assert.match(recap.players.find((row) => row.name === "Ava").roleName, /full Ashen/);
+  assert.equal(recap.players.find((row) => row.name === "Ava").alignment, "Ashen");
+});
+
+test("a player can rejoin the same seat in any phase, and the GM sees who is connected", async () => {
+  const { port, close } = await start(0);
+  try {
+    const created = await call(port, "/api/games", { body: { gmName: "Caden" } });
+    const code = created.data.code;
+    const join = (name) => call(port, `/api/games/${code}/join`, { body: { name } });
+    const ava = await join("Ava");
+    const again = await join("Ava");
+    assert.equal(again.status, 200);
+    assert.equal(again.data.token, ava.data.token);
+    assert.equal(again.data.rejoined, true);
+    for (const name of ["Ben", "Cara", "Dee", "Eli"]) assert.equal((await join(name)).status, 200);
+    const gm = (body) => call(port, "/api/action", { token: created.data.gmToken, body });
+    assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).data.seats.length, 5);
+    assert.equal((await gm({ type: "deal" })).status, 200);
+    const before = (await call(port, "/api/state", { token: ava.data.token })).data;
+    const roleId = before.you.roleId;
+    assert.ok(roleId);
+    assert.equal((await call(port, "/api/action", { token: ava.data.token, body: { type: "notes", text: "keep this" } })).status, 200);
+    assert.equal((await gm({ type: "resolve" })).data.state.phase, "ashFall");
+    assert.equal((await gm({ type: "timer-start", minutes: 2 })).data.state.timer.status, "running");
+    const mid = await join("ava");
+    assert.equal(mid.data.token, ava.data.token);
+    const back = (await call(port, "/api/state", { token: ava.data.token })).data;
+    assert.equal(back.you.roleId, roleId);
+    assert.equal(back.you.alignment, before.you.alignment);
+    assert.equal(back.you.notes, "keep this");
+    assert.equal(back.phase, "ashFall");
+    assert.equal(back.timer.status, "running");
+    assert.equal(back.presence, undefined);
+    const table = (await call(port, "/api/state", { token: created.data.gmToken })).data;
+    assert.equal(table.players.length, 5);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(ava.data.token)}`);
+    await new Promise((resolve, reject) => {
+      ws.once("open", resolve);
+      ws.once("error", reject);
+    });
+    const online = (await call(port, "/api/state", { token: created.data.gmToken })).data;
+    assert.equal(online.presence.find((row) => row.name === "Ava").connected, true);
+    assert.equal(online.presence.find((row) => row.name === "Ben").connected, false);
+    const closed = new Promise((resolve) => ws.once("close", resolve));
+    ws.close();
+    await closed;
+    const offline = (await call(port, "/api/state", { token: created.data.gmToken })).data;
+    assert.equal(offline.presence.find((row) => row.name === "Ava").connected, false);
+    const avaId = table.players.find((player) => player.name === "Ava").id;
+    assert.equal((await gm({ type: "gm-kill", playerId: avaId })).status, 200);
+    const dead = (await call(port, "/api/state", { token: ava.data.token })).data;
+    assert.equal(dead.you.alive, false);
+    assert.equal(dead.you.roleId, roleId);
+    assert.equal((await gm({ type: "resolve" })).data.state.phase, "lumination");
+    const later = await join("Ava");
+    assert.equal(later.data.token, ava.data.token);
+    const still = (await call(port, "/api/state", { token: later.data.token })).data;
+    assert.equal(still.phase, "lumination");
+    assert.equal(still.you.alive, false);
+    assert.equal(still.you.roleId, roleId);
+    assert.equal(still.you.notes, "keep this");
+    assert.equal(still.timer, null);
+    const stranger = await join("Nova");
+    assert.equal(stranger.status, 400);
+    const gmStill = await call(port, "/api/state", { token: created.data.gmToken });
+    assert.equal(gmStill.status, 200);
+    assert.equal(gmStill.data.kind, "gm");
+    assert.equal(gmStill.data.players.length, 5);
   } finally {
     await close();
   }

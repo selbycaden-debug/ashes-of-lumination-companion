@@ -40,6 +40,8 @@ export function freshTable() {
     ...blankState(),
     setupNames: [],
     holdWin: true,
+    // Live tables let the Red Scar act on the first day. Sim scripts keep the engine default (D47 on).
+    designDefaults: { D47: false },
     log: [{ id: "boot", text: "Room open. Players join with the code, then the GM deals." }],
   };
 }
@@ -109,19 +111,21 @@ export function reduce(state, action) {
       return { ...next, automate: state.automate === true, holdWin: true };
     }
     case "edit-night": {
-      if (state.phase !== "ashFall") throw new Error("The night is closed.");
-      if (!state.actions.some((item) => item.id === action.actionId && item.phase === "ashFall" && item.round === state.round)) {
-        throw new Error("That action is not in this night.");
+      if (state.phase !== "ashFall" && state.phase !== "lumination") throw new Error("That phase is closed.");
+      const phase = state.phase;
+      if (!state.actions.some((item) => item.id === action.actionId && item.phase === phase && item.round === state.round)) {
+        throw new Error("That action is not in this phase.");
       }
       const actions = state.actions.map((item) => {
-        if (item.id !== action.actionId || item.phase !== "ashFall" || item.round !== state.round) return item;
+        if (item.id !== action.actionId || item.phase !== phase || item.round !== state.round) return item;
         if (action.undo) return { ...item, skip: false, targets: item.voidedTargets || [], voidedTargets: [] };
         if (action.void) return { ...item, skip: true, targets: [], voidedTargets: (item.targets || []).slice(), extra: "" };
         const targets = [action.targetId, action.targetId2].filter(Boolean);
         if (targets.length < 1) throw new Error("Choose a target.");
         return { ...item, skip: false, targets, voidedTargets: [] };
       });
-      return addLog({ ...state, actions }, "GM edited a night action. Nothing is applied until the night is resolved.");
+      const when = phase === "lumination" ? "day" : "night";
+      return addLog({ ...state, actions }, `GM edited a ${when} action. Nothing is applied until the ${when} is resolved.`);
     }
     case "ash-touched": {
       if (!state.dealt) throw new Error("Deal first.");
@@ -285,8 +289,12 @@ export function reduce(state, action) {
     case "coin": {
       if (!state.pendingParadoxFlip) throw new Error("No coin is waiting.");
       if (action.result !== "heads" && action.result !== "tails") throw new Error("Call heads or tails.");
-      return enterParadoxFlip(state, action.result === "heads");
+      const flipped = enterParadoxFlip(state, action.result === "heads");
+      if (action.result === "heads") return { ...flipped, paradoxForm: "split" };
+      return applyParadoxForm(flipped, "ashen", { silent: true });
     }
+    case "paradox-form":
+      return applyParadoxForm(state, action.form);
     default:
       throw new Error("Unknown action.");
   }
@@ -313,9 +321,22 @@ function submit(state, action) {
     ids: action.ids,
   };
   if (script.action === "invites" && Array.isArray(action.ids)) {
+    if (actionLocked(state, player, "invites")) throw new Error("Action submitted.");
     let next = state;
     for (const id of action.ids) next = applyScriptAction(next, { player: player.id, action: "invite", target: id });
-    return next;
+    const sub = {
+      id: `invite-${player.id}-${state.round}`,
+      round: state.round,
+      phase: "lumination",
+      playerId: player.id,
+      roleId: player.roleId,
+      label: "Syndic invite",
+      targets: action.ids.slice(),
+      skip: action.ids.length === 0,
+      extra: "",
+    };
+    const actions = (next.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "lumination" && item.label === "Syndic invite"));
+    return { ...next, actions: actions.concat([sub]) };
   }
   if (script.action === "scar") script.action = "dayKill";
   if (script.target && script.target2 && String(script.target) === String(script.target2)) {
@@ -422,6 +443,9 @@ function menuFor(state, player) {
   }
   if (state.phase === "lumination" && player.alive) {
     const moves = legalDayMoves(state, player);
+    if (!moves.length && phaseActions(state, player).length) {
+      items.push({ id: "day-done", kind: "note", text: "Action submitted" });
+    }
     const byAction = new Map();
     for (const move of moves) {
       if (!byAction.has(move.action)) byAction.set(move.action, []);
@@ -429,13 +453,13 @@ function menuFor(state, player) {
     }
     for (const [key, group] of byAction) {
       if (key === "invite") {
-        items.push({
+        items.push(lockedItem({
           id: "invites",
           ability: "invites",
           kind: "multi",
           label: "Invite to the syndicate",
           targets: uniqueTargets(state, group),
-        });
+        }, actionLocked(state, player, "invites"), "Action submitted"));
         continue;
       }
       if (key === "question") {
@@ -588,8 +612,9 @@ export function viewFor(state, viewer, extras) {
       players: state.players.map((p) => ({
         ...publicPlayer(p),
         roleId: p.roleId,
-        roleName: roleOf(p.roleId).name,
+        roleName: shownRoleName(state, p, p.roleId),
         alignment: p.team,
+        paradoxForm: paradoxFormOf(state, p),
         ashTouched: p.ashTouched,
         poisoned: p.mireTouched,
         mireTouched: p.mireTouched,
@@ -598,7 +623,7 @@ export function viewFor(state, viewer, extras) {
         voided: p.voteSilenced,
         syndicate: p.syndicateMember,
         soulboundWith: state.players.find((o) => o.id === p.soulboundWith)?.name || "",
-        converted: p.roleId === "the-luminary-paradox" && state.paradoxConverted,
+        converted: paradoxFormOf(state, p) === "ashen" || (p.roleId === "the-luminary-paradox" && state.paradoxConverted),
         holdsKill: state.successorId === p.id || (p.roleId === "the-ashen-tyrant" && !state.tyrantHasDied),
         echoCopy: state.echoCopyRoleId && p.roleId === "the-echo-thief" ? roleOf(state.echoCopyRoleId).name : "",
         charges: p.charges,
@@ -626,6 +651,7 @@ export function viewFor(state, viewer, extras) {
     };
   }
   const role = roleOf(self.roleId);
+  const facing = paradoxFacing(state, self, role);
   const teammates = self.team === "Ashen" ? state.players.filter((p) => p.team === "Ashen" && p.id !== self.id).map((p) => p.name) : null;
   return {
     ...base,
@@ -635,10 +661,12 @@ export function viewFor(state, viewer, extras) {
       name: self.name,
       alive: self.alive,
       roleId: self.roleId,
-      roleName: role.name,
+      roleName: facing.roleName,
       alignment: self.team,
-      ability: role.ability,
-      short: role.short,
+      ability: facing.ability,
+      short: facing.short,
+      win: facing.win,
+      paradoxForm: facing.form,
       charges: role.charged ? self.charges : null,
       summary: role.ability,
       inbox: scrubMindInbox(state, self),
@@ -699,6 +727,7 @@ function actionLocked(state, player, kind) {
   if (kind === "shot") return acts.some((a) => a.label.includes("Sunmark shot"));
   if (kind === "dayKill" || kind === "scar") return acts.some((a) => a.label.includes("Red Scar"));
   if (kind === "summon") return acts.some((a) => a.label.toLowerCase().includes("summon"));
+  if (kind === "invites" || kind === "invite") return acts.some((a) => a.label.includes("Syndic invite"));
   if (kind === "syndShield") return Boolean(player.syndShieldArmed);
   return false;
 }
@@ -745,6 +774,8 @@ function plainAction(state, action) {
   if (label.includes("Red Scar")) return `${who} is using a secret day kill on ${names[0]}.`;
   if (label.includes("Self Known")) return `${who} is asking a private question${action.extra ? `: ${action.extra}` : ""}.`;
   if (label.toLowerCase().includes("summon")) return `${who} is summoning ${names[0]} and ${names[1]}.`;
+  if (label.includes("Syndic invite")) return `${who} invited ${names.length ? names.join(", ") : "nobody"} to the syndicate.`;
+  if (label.includes("Luminary Paradox")) return `${who} is marking ${names[0]} for the Paradox night kill.`;
   if (/kill/i.test(label)) return `${who} is marking ${names[0]} for a night kill.`;
   return `${who} submitted ${label}.`;
 }
@@ -766,11 +797,19 @@ function projectAction(state, action) {
   return "The private result is not applied until you resolve.";
 }
 
+function sheetPhase(state) {
+  if (state.phase === "ashFall" || state.phase === "lumination") return state.phase;
+  return "";
+}
+
 function ashfallSummary(state) {
-  if (!state.dealt || state.phase !== "ashFall") return null;
-  const acts = (state.actions || []).filter((a) => a.round === state.round && a.phase === "ashFall");
+  const phase = sheetPhase(state);
+  if (!state.dealt || !phase) return null;
+  const acts = (state.actions || []).filter((a) => a.round === state.round && a.phase === phase);
   return {
-    headline: "Ashfall summary. Nothing here has been applied.",
+    headline: phase === "lumination"
+      ? "Day summary. Nothing here has been applied."
+      : "Ashfall summary. Nothing here has been applied.",
     lines: acts.map((a) => {
       const actor = state.players.find((p) => p.id === a.playerId);
       return {
@@ -786,8 +825,9 @@ function ashfallSummary(state) {
 }
 
 function nightSheet(state) {
-  if (state.phase !== "ashFall") return [];
-  return (state.actions || []).filter((a) => a.round === state.round && a.phase === "ashFall").map((a) => {
+  const phase = sheetPhase(state);
+  if (!phase) return [];
+  return (state.actions || []).filter((a) => a.round === state.round && a.phase === phase).map((a) => {
     const actor = state.players.find((p) => p.id === a.playerId);
     return {
       id: a.id,
@@ -992,12 +1032,13 @@ function buildRecap(state) {
       id: player.id,
       name: player.name,
       roleId: player.roleId,
-      roleName: roleOf(player.roleId).name,
+      roleName: shownRoleName(state, player, player.roleId),
       alignment: player.team,
       alive: player.alive,
     })),
     deaths: (state.obituary || []).map((row) => ({ name: row.name, when: row.when, how: row.how })),
     segments: segments.map((segment) => ({ title: segment.title, lines: segment.lines })),
+    paradox: (state.paradoxLog || []).map((row) => row.text),
   };
 }
 
@@ -1005,6 +1046,97 @@ function tonightNotice(notices, names) {
   const rest = (notices || []).filter((text) => !text.startsWith("Died tonight:") && !text.startsWith("Nobody died tonight."));
   const line = names.length ? "Died tonight: " + names.join(", ") + "." : "Nobody died tonight.";
   return rest.concat([line]);
+}
+
+function paradoxFormOf(state, player) {
+  if (!player || player.roleId !== "the-luminary-paradox") return "";
+  if (state.paradoxForm === "lumen" || state.paradoxForm === "ashen" || state.paradoxForm === "split") return state.paradoxForm;
+  if (state.paradoxConverted && player.team === "Ashen") return "ashen";
+  return "split";
+}
+
+function shownRoleName(state, player, shownId) {
+  if (player.roleId === "the-luminary-paradox" && shownId === player.roleId) {
+    const form = paradoxFormOf(state, player);
+    if (form === "ashen") return "The Luminary Paradox (full Ashen)";
+    if (form === "lumen") return "The Luminary Paradox (full Lumen)";
+    return "The Luminary Paradox (split)";
+  }
+  return roleOf(shownId).name;
+}
+
+function paradoxFacing(state, player, role) {
+  const form = paradoxFormOf(state, player);
+  if (form === "ashen") {
+    return {
+      roleName: "The Luminary Paradox",
+      ability: "You are full Ashen. Each night you choose one other living player to kill, or skip. That kill is submitted like any other night action and resolves when the GM resolves the night. You are immune to Ash Touched and Mire Touched. You win with the Ashen.",
+      short: "Full Ashen. A nightly kill. Immune to Ash Touched and Mire Touched.",
+      win: "Win with the Ashen.",
+      form,
+    };
+  }
+  if (form === "lumen") {
+    return {
+      roleName: "The Luminary Paradox",
+      ability: "You are full Lumen. You do not flip, and you have no nightly kill. You win with the Lumen.",
+      short: "Full Lumen. You win with the Lumen.",
+      win: "Win with the Lumen.",
+      form,
+    };
+  }
+  if (form === "split") {
+    return {
+      roleName: role.name,
+      ability: role.ability,
+      short: role.short,
+      win: "You are split. You count as Lumen until the GM makes you full Lumen or full Ashen.",
+      form,
+    };
+  }
+  return { roleName: role.name, ability: role.ability, short: role.short, win: "", form: "" };
+}
+
+function applyParadoxForm(state, form, options = {}) {
+  if (!state.dealt) throw new Error("Deal first.");
+  if (!["split", "lumen", "ashen"].includes(form)) throw new Error("Choose split, full Lumen, or full Ashen.");
+  const person = state.players.find((p) => p.roleId === "the-luminary-paradox");
+  if (!person) throw new Error("The Luminary Paradox is not in this game.");
+  const ashen = form === "ashen";
+  const label = form === "ashen" ? "full Ashen" : form === "lumen" ? "full Lumen" : "split";
+  const when = state.phase === "setup" || !state.phase ? "setup" : whenLabel(state.phase, state.round || 0);
+  const text = person.name + " (The Luminary Paradox) became " + label + " during " + when + ".";
+  const players = state.players.map((p) => {
+    if (p.id !== person.id) return p;
+    return {
+      ...p,
+      team: ashen ? "Ashen" : "Lumen",
+      ashTouched: ashen ? false : p.ashTouched,
+      gmMire: ashen ? false : p.gmMire,
+      mireTouched: ashen ? false : p.mireTouched,
+      poisonCount: ashen ? 0 : p.poisonCount,
+    };
+  });
+  let next = {
+    ...state,
+    players,
+    paradoxForm: form,
+    paradoxConverted: ashen,
+    pendingPoisonDeathIds: (state.pendingPoisonDeathIds || []).filter((id) => !(ashen && id === person.id)),
+    paradoxLog: [...(state.paradoxLog || []), { when, form, text, round: state.round || 0, phase: state.phase || "setup" }],
+  };
+  next = pushPlain(next, text);
+  if (!options.silent) {
+    const told = ashen
+      ? "You are full Ashen. You win with the Ashen. Each night you have a kill, submitted like any other night action. You are immune to Ash Touched and Mire Touched."
+      : form === "lumen"
+        ? "You are full Lumen. You win with the Lumen."
+        : "You are split again. You count as Lumen until the GM changes you.";
+    next = { ...next, results: [...(next.results || []), { id: "paradox-" + form + "-" + (next.paradoxLog.length), playerId: person.id, text: told }] };
+  }
+  const checked = checkWins(next, next.phase === "dawnAccord");
+  if (checked === next) return { ...next, suggestedWinner: "", suggestedReason: "" };
+  return { ...checked, holdWin: next.holdWin };
 }
 
 function pushPlain(state, text) {
@@ -1022,7 +1154,7 @@ function mindRoster(state) {
   });
   return state.players.map((player) => {
     const shown = cover[player.id] || player.roleId;
-    return { id: player.id, name: player.name, alive: player.alive, roleId: shown, roleName: roleOf(shown).name };
+    return { id: player.id, name: player.name, alive: player.alive, roleId: shown, roleName: shownRoleName(state, player, shown) };
   });
 }
 
@@ -1037,11 +1169,12 @@ function scrubMindInbox(state, self) {
 }
 
 function ownActionNote(state, actor, action) {
-  if (!actor) return "Your night action is recorded.";
+  const when = action.phase === "lumination" ? "day" : "night";
+  if (!actor) return `Your ${when} action is recorded.`;
   const names = (action.targets || []).map((id) => personName(state, id));
-  if (action.skip && (action.voidedTargets || []).length) return "The GM set aside your night action. It has no effect.";
-  if (action.skip) return "You skipped your night action.";
-  return "Your night action is recorded: " + (action.label || "your ability") + (names.length ? " on " + names.join(" and ") : "") + ".";
+  if (action.skip && (action.voidedTargets || []).length) return `The GM set aside your ${when} action. It has no effect.`;
+  if (action.skip) return `You skipped your ${when} action.`;
+  return `Your ${when} action is recorded: ` + (action.label || "your ability") + (names.length ? " on " + names.join(" and ") : "") + ".";
 }
 
 function playerPublicLog(notices) {

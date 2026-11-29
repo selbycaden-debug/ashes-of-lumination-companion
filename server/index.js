@@ -102,8 +102,41 @@ export function start(port = 0) {
     return null;
   }
 
+  function presenceFor(game) {
+    const online = new Set();
+    for (const client of sockets.get(game.code) || []) {
+      if (client.ws.readyState !== 1) continue;
+      const session = findToken(client.token);
+      if (session?.viewer.kind === "player" && session.viewer.name) online.add(session.viewer.name);
+    }
+    const names = game.engine.dealt ? game.engine.players.map((p) => p.name) : (game.engine.setupNames || []);
+    return names.map((name) => ({ name, connected: online.has(name) }));
+  }
+
   function present(game, viewer) {
-    return viewFor(game.engine, viewer, { code: game.code, chats: game.chats || [], statements: game.statements || [] });
+    const view = viewFor(game.engine, viewer, { code: game.code, chats: game.chats || [], statements: game.statements || [] });
+    if (viewer.kind === "gm") view.presence = presenceFor(game);
+    return view;
+  }
+
+  function seatToken(game, name) {
+    const clean = String(name || "").trim().slice(0, 24);
+    if (!clean) throw new Error("Enter a name.");
+    const knownPlayer = (game.engine.players || []).find((p) => p.name.toLowerCase() === clean.toLowerCase());
+    const knownSetup = (game.engine.setupNames || []).find((n) => n.toLowerCase() === clean.toLowerCase());
+    if (knownPlayer || knownSetup) {
+      const canonical = knownPlayer?.name || knownSetup;
+      const existing = Object.entries(game.seats || {}).find(([, seat]) => seat.toLowerCase() === canonical.toLowerCase());
+      if (existing) return { token: existing[0], name: canonical, rejoined: true };
+      const token = makeToken();
+      game.seats[token] = canonical;
+      return { token, name: canonical, rejoined: true };
+    }
+    if (game.engine.dealt) throw new Error("The game has already been dealt.");
+    game.engine = reduce(game.engine, { type: "add-player", name: clean });
+    const token = makeToken();
+    game.seats[token] = clean;
+    return { token, name: clean, rejoined: false };
   }
 
   function broadcast(game) {
@@ -204,14 +237,11 @@ export function start(port = 0) {
       const game = db.games[join[1]];
       if (!game) throw new Error("No game uses that code.");
       const body = await readBody(req);
-      const name = String(body.name || "").trim();
-      game.engine = reduce(game.engine, { type: "add-player", name });
-      const playerToken = makeToken();
-      game.seats[playerToken] = name.slice(0, 24);
+      const seat = seatToken(game, body.name);
       persist();
       broadcast(game);
-      const player = game.engine.players.find((p) => p.name === game.seats[playerToken]);
-      send(res, 200, { ok: true, token: playerToken, playerId: player?.id || game.seats[playerToken], code: game.code });
+      const player = game.engine.players.find((p) => p.name === seat.name);
+      send(res, 200, { ok: true, token: seat.token, playerId: player?.id || seat.name, code: game.code, rejoined: seat.rejoined });
       return;
     }
 
@@ -274,8 +304,11 @@ export function start(port = 0) {
     const client = { ws, token: url.searchParams.get("token") };
     if (!sockets.has(session.game.code)) sockets.set(session.game.code, new Set());
     sockets.get(session.game.code).add(client);
-    ws.send(JSON.stringify({ type: "state", state: present(session.game, session.viewer) }));
-    ws.on("close", () => sockets.get(session.game.code)?.delete(client));
+    broadcast(session.game);
+    ws.on("close", () => {
+      sockets.get(session.game.code)?.delete(client);
+      broadcast(session.game);
+    });
   });
 
   return new Promise((resolve) => {

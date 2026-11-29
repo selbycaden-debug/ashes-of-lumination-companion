@@ -76,7 +76,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await expect(players[0].getByTestId("role-detail-the-shadow-blade")).toContainText("succession");
   await players[0].getByTestId("more-info-voice-of-the-accord").click();
   await expect(players[0].getByTestId("thin-role").first()).toBeVisible();
-  await players[0].getByRole("button", { name: "Close" }).click();
+  await players[0].getByRole("button", { name: "Role", exact: true }).click();
 
   await gm.screenshot({ path: "screenshots/gm-phone.png", fullPage: true });
   await players[0].screenshot({ path: "screenshots/player-phone.png", fullPage: true });
@@ -228,4 +228,88 @@ test("GM kill and mire notes stay private, and the table does not end itself", a
   await expect(seat.getByTestId("recap")).toContainText("The Ashen Tyrant");
   await expect(gm.getByTestId("recap-download")).toBeVisible();
   await seat.screenshot({ path: "/opt/cursor/artifacts/player-recap.png" });
+});
+
+test("GM roles, player Roles, Paradox form, and rejoin", async ({ browser, request }) => {
+  let found = null;
+  for (let attempt = 0; attempt < 30 && !found; attempt += 1) {
+    const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+    const tokens = {};
+    for (const name of NAMES) {
+      const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+      tokens[name] = joined.token;
+    }
+    const dealt = await (await request.post("/api/action", {
+      headers: { authorization: `Bearer ${created.gmToken}` },
+      data: { type: "deal" },
+    })).json();
+    const paradox = dealt.state.players.find((player) => player.roleId === "the-luminary-paradox");
+    if (paradox) found = { code: created.code, gmToken: created.gmToken, tokens, name: paradox.name };
+  }
+  expect(found).toBeTruthy();
+
+  async function openSeat(token, saved) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.addInitScript(({ token: seatToken, saved: seat }) => {
+      localStorage.setItem("aol-seat-token", seatToken);
+      localStorage.setItem("aol-saved-seat", JSON.stringify(seat));
+    }, { token, saved });
+    const page = await context.newPage();
+    await page.goto("/");
+    return { context, page };
+  }
+
+  const gmSeat = await openSeat(found.gmToken, { token: found.gmToken, name: "Caden", code: found.code, kind: "gm" });
+  const playerSeat = await openSeat(found.tokens[found.name], { token: found.tokens[found.name], name: found.name, code: found.code, kind: "player" });
+  const gm = gmSeat.page;
+  const player = playerSeat.page;
+  await expect(gm.getByTestId("gm-table")).toContainText("The Luminary Paradox");
+  await expect(player.getByTestId("role-name")).toHaveText("The Luminary Paradox");
+  await expect(player.getByTestId("portrait")).toHaveAttribute("src", /\/portraits\/the-luminary-paradox\.webp/);
+
+  await gm.getByTestId("gm-roles").click();
+  await expect(gm.getByTestId("catalogue")).toContainText("does not say which roles were dealt");
+  await expect(gm.getByTestId("catalogue")).toContainText("The Luminary Paradox");
+  await gm.getByTestId("catalogue").screenshot({ path: "/opt/cursor/artifacts/gm-roles.png" });
+  await player.getByTestId("open-catalogue").click();
+  await expect(player.getByTestId("catalogue")).toContainText("does not say which roles were dealt");
+  await expect(player.getByTestId("catalogue")).not.toContainText(found.name);
+  await player.screenshot({ path: "/opt/cursor/artifacts/player-roles.png" });
+  await player.getByRole("button", { name: "Role", exact: true }).click();
+  await gm.getByRole("button", { name: "Table", exact: true }).click();
+
+  const row = gm.getByTestId("player-row").filter({ hasText: "The Luminary Paradox" });
+  await expect(row.getByTestId("paradox-controls")).toBeVisible();
+  await expect(row.getByTestId("seat-online")).toBeVisible();
+  await row.screenshot({ path: "/opt/cursor/artifacts/paradox-controls.png" });
+
+  await row.getByTestId("paradox-ashen").click();
+  await expect(player.getByTestId("role-chip")).toHaveText("Ashen");
+  await expect(player.getByTestId("win-text")).toContainText("Win with the Ashen");
+  await expect(player.getByTestId("portrait")).toHaveAttribute("src", /the-luminary-paradox-ashen\.webp/);
+  await expect(player.locator("main")).toHaveClass(/f-ashen/);
+  await player.screenshot({ path: "/opt/cursor/artifacts/paradox-ashen-player.png" });
+  await row.getByTestId("gm-kill").click();
+  await expect(player.getByTestId("remnant-portrait")).toHaveAttribute("src", /the-luminary-paradox-ashen-remnant\.webp/);
+  await player.screenshot({ path: "/opt/cursor/artifacts/paradox-ashen-remnant.png" });
+  await row.getByTestId("undo-kill").click();
+  await expect(player.getByTestId("portrait")).toHaveAttribute("src", /the-luminary-paradox-ashen\.webp/);
+  await row.getByTestId("paradox-lumen").click();
+  await expect(player.getByTestId("role-chip")).toHaveText("Lumen");
+  await expect(player.getByTestId("win-text")).toContainText("Win with the Lumen");
+  await expect(player.getByTestId("portrait")).toHaveAttribute("src", /the-luminary-paradox-lumen\.webp/);
+  await expect(player.locator("main")).toHaveClass(/f-lumen/);
+  await player.screenshot({ path: "/opt/cursor/artifacts/paradox-lumen-player.png" });
+
+  await player.getByRole("button", { name: "Leave" }).click();
+  await expect(player.getByTestId("rejoin")).toContainText(`Rejoin as ${found.name}`);
+  await player.screenshot({ path: "/opt/cursor/artifacts/rejoin.png" });
+  await player.getByTestId("rejoin").click();
+  await expect(player.getByTestId("role-name")).toHaveText("The Luminary Paradox");
+  await expect(player.getByTestId("role-chip")).toHaveText("Lumen");
+  await gm.getByRole("button", { name: "Leave" }).click();
+  await expect(gm.getByTestId("rejoin")).toContainText("Rejoin as Caden");
+  await gm.screenshot({ path: "/opt/cursor/artifacts/gm-rejoin.png" });
+  await gm.getByTestId("rejoin").click();
+  await expect(gm.getByTestId("gm-table")).toContainText("The Luminary Paradox");
 });

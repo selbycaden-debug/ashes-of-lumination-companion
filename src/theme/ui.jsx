@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 /** Visual components. They read the Emberfall tokens and do not decide game rules. */
 
 export function factionClass(alignment, dead = false) {
@@ -51,7 +53,7 @@ export function TabBar({ tabs, tab, onChange }) {
   return (
     <nav className="tabbar">
       {tabs.map((item) => (
-        <button key={item.id} type="button" className={tab === item.id ? "on" : ""} onClick={() => onChange(item.id)}>
+        <button key={item.id} type="button" data-testid={item.testid} className={tab === item.id ? "on" : ""} onClick={() => onChange(item.id)}>
           <i />
           {item.label}
         </button>
@@ -65,12 +67,25 @@ export function Avatar({ name, you = false, dead = false }) {
   return <span className={`av ${you ? "you" : ""} ${dead ? "dead" : ""}`}>{letter}</span>;
 }
 
-export function RoleHero({ roleId, roleName, alignment, dead, symbolSrc }) {
-  const src = dead ? `/portraits-remnant/${roleId}-remnant.webp?v=3` : `/portraits/${roleId}.webp?v=3`;
+export function RoleHero({ roleId, roleName, alignment, dead, symbolSrc, portraitSrc, portraitFallback }) {
+  const preferred = portraitSrc || (dead ? `/portraits-remnant/${roleId}-remnant.webp?v=3` : `/portraits/${roleId}.webp?v=3`);
+  const [src, setSrc] = useState(preferred);
+  useEffect(() => {
+    setSrc(preferred);
+  }, [preferred]);
   return (
     <div data-testid="role-frame">
       <div className="hero">
-        <img className="pt" src={src} alt="" data-testid={dead ? "remnant-portrait" : "portrait"} data-role={roleId} />
+        <img
+          className="pt"
+          src={src}
+          alt=""
+          data-testid={dead ? "remnant-portrait" : "portrait"}
+          data-role={roleId}
+          onError={() => {
+            if (portraitFallback && src !== portraitFallback) setSrc(portraitFallback);
+          }}
+        />
         <div className="glow" />
       </div>
       <div className="ident">
