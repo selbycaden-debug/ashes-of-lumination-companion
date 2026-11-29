@@ -27,6 +27,7 @@ import {
   addLog,
   rulebookFor,
   countTeams,
+  setupStartInfo,
   suggestSoulboundPair,
   soulboundRequired,
   hasSoulboundPair,
@@ -108,8 +109,10 @@ export function reduce(state, action) {
       if (state.dealt) throw new Error("Roles are already dealt.");
       const next = applyDeal(state, state.setupNames);
       if (!next.dealt) throw new Error("Deal needs 5 to 20 names.");
-      return { ...next, automate: state.automate === true, holdWin: true };
+      return { ...next, automate: state.automate === true, holdWin: true, roleWarning: "" };
     }
+    case "change-role":
+      return changeRole(state, action);
     case "edit-night": {
       if (state.phase !== "ashFall" && state.phase !== "lumination") throw new Error("That phase is closed.");
       const phase = state.phase;
@@ -609,6 +612,12 @@ export function viewFor(state, viewer, extras) {
       defaults: DESIGN_DEFAULTS,
       cutoff: cut,
       block: state.pendingParadoxFlip ? { type: "coin", name: state.players.find((p) => p.roleId === "the-luminary-paradox")?.name || "The Luminary Paradox" } : null,
+      roleEdit: Boolean(state.dealt && state.phase === "setup" && !state.winner && !state.gmEnded),
+      roleWarning: state.roleWarning || "",
+      roleChoices: ROLES.map((role) => {
+        const holder = state.players.find((p) => p.roleId === role.id);
+        return { id: role.id, name: role.name, team: role.team, dealt: Boolean(holder), holder: holder?.name || "" };
+      }),
       players: state.players.map((p) => ({
         ...publicPlayer(p),
         roleId: p.roleId,
@@ -1046,6 +1055,65 @@ function tonightNotice(notices, names) {
   const rest = (notices || []).filter((text) => !text.startsWith("Died tonight:") && !text.startsWith("Nobody died tonight."));
   const line = names.length ? "Died tonight: " + names.join(", ") + "." : "Nobody died tonight.";
   return rest.concat([line]);
+}
+
+function seatWithRole(player, role) {
+  const ashen = role.team === "Ashen";
+  return {
+    ...player,
+    roleId: role.id,
+    team: role.team,
+    charges: role.charged ? 1 : 0,
+    syndicateMember: role.id === "the-syndic",
+    ashTouched: ashen ? false : player.ashTouched,
+    gmMire: ashen ? false : player.gmMire,
+    mireTouched: ashen ? false : player.mireTouched,
+    poisonCount: ashen ? 0 : player.poisonCount,
+  };
+}
+
+function changeRole(state, action) {
+  if (!state.dealt) throw new Error("Deal first.");
+  if (state.phase !== "setup" || state.gmEnded || state.winner) throw new Error("Roles lock when the first Ash Fall begins.");
+  const person = state.players.find((p) => p.id === action.playerId);
+  if (!person) throw new Error("Unknown player.");
+  const role = ROLES.find((item) => item.id === action.roleId);
+  if (!role) throw new Error("Unknown role.");
+  if (person.roleId === role.id) return state;
+  const other = state.players.find((p) => p.id !== person.id && p.roleId === role.id);
+  const previous = ROLES.find((item) => item.id === person.roleId);
+  const players = state.players.map((p) => {
+    if (p.id === person.id) return seatWithRole(p, role);
+    if (other && p.id === other.id) return seatWithRole(p, previous);
+    return p;
+  });
+  const ashen = players.filter((p) => p.team === "Ashen").length;
+  const warnings = [];
+  if (!players.some((p) => p.roleId === "the-ashen-tyrant")) warnings.push("No Ashen Tyrant is in the game.");
+  if (players.length >= 16 && players.length <= 20 && ashen !== 4) {
+    warnings.push("This table has " + ashen + " Ashen. At " + players.length + " players the chart is exactly 4 Ashen.");
+  }
+  const warning = warnings.join(" ");
+  const inPlay = new Set(players.map((p) => p.roleId));
+  const forced = {};
+  for (const [id, roleId] of Object.entries(state.forcedMindMasks || {})) {
+    const holder = players.find((p) => p.id === id);
+    if (!holder || !roleOf(holder.roleId).masked || inPlay.has(roleId)) continue;
+    forced[id] = roleId;
+  }
+  const text = other
+    ? "GM swapped roles: " + person.name + " is now " + role.name + ", and " + other.name + " is now " + previous.name + "."
+    : "GM changed " + person.name + " from " + (previous?.name || "their role") + " to " + role.name + ".";
+  let next = setupStartInfo({
+    ...state,
+    players,
+    results: [],
+    dealtCounts: countTeams(players),
+    roleWarning: warning,
+    mindMasks: {},
+    forcedMindMasks: forced,
+  });
+  return pushPlain(next, warning ? text + " Warning: " + warning : text);
 }
 
 function paradoxFormOf(state, player) {

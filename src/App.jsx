@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
+import { Arch, Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
 
 const TOKEN_KEY = "aol-seat-token";
 const SAVED_KEY = "aol-saved-seat";
@@ -38,26 +38,16 @@ function symbolSrc(team) {
  return `/symbols/${symbolFile(team)}.webp?v=${ASSET_VERSION}`;
 }
 
-function Portrait({ roleId, name, size = 112, dead = false, form = "" }) {
+function Portrait({ roleId, dead = false, form = "", preset = "thumb" }) {
  const picked = portraitChoice(roleId, dead, form);
- const [src, setSrc] = useState(picked.src);
- useEffect(() => {
-  setSrc(picked.src);
- }, [picked.src]);
  if (!roleId) return null;
- const height = size === 112 ? Math.round(size * 1.25) : Math.round(size * 4 / 3);
  return (
- <img
- src={src}
- alt=""
- width={size}
- height={height}
- data-testid={dead ? "remnant-portrait" : "portrait"}
- data-role={roleId}
- onError={() => {
-  if (picked.fallback && src !== picked.fallback) setSrc(picked.fallback);
- }}
- style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+ <Arch
+ preset={preset}
+ src={picked.src}
+ fallback={picked.fallback}
+ roleId={roleId}
+ testId={dead ? "remnant-portrait" : "portrait"}
  />
  );
 }
@@ -293,6 +283,9 @@ function Gate({ presetCode, onToken }) {
  return (
  <Stage phase="ashFall">
  <img src="/logo/logo-640.webp" alt="Ashes of Lumination" className="logo-mark" />
+ <div className="lobby-card">
+ <Arch preset="lobby" faction="f-lumen" src="/theme/bg/card-back.webp" testId="lobby-card" alt="" />
+ </div>
  <p className="sc muted" style={{ textAlign: "center" }}>The light is going out. Take your seat.</p>
  <div className="mt-6 grid gap-4">
  <form className="panel grid gap-3 p-4" onSubmit={createGame}>
@@ -725,14 +718,25 @@ function PhaseBar({ state, act }) {
 function GmTable({ state, act }) {
  return (
  <div className="tiles" data-testid="gm-table">
+ {state.roleWarning && <p className="panel" data-testid="role-warning">{state.roleWarning}</p>}
  {state.players.map((player) => (
  <article key={player.id} className={`tile ${factionClass(player.alignment, !player.alive)} ${player.alive ? "" : "dead"}`} data-testid="player-row">
  <div className="th">
- <Portrait roleId={player.roleId} name={player.roleName} size={62} dead={!player.alive} form={player.paradoxForm} />
+ <Portrait roleId={player.roleId} dead={!player.alive} form={player.paradoxForm} preset="gm" />
  </div>
  <div>
  <h3 className="nm"><SeatDot presence={state.presence} name={player.name} />{player.name} <Symbol team={player.alignment} size={18} /> {!player.alive && <span className="chip dead">dead</span>}</h3>
  <p className="rl">{player.roleName || "Undealt"} · {player.alignment}</p>
+ {state.roleEdit && (
+ <label className="mt-2 grid gap-1 text-xs">
+ Change role
+ <select data-testid="change-role" value={player.roleId} onChange={(e) => act({ type: "change-role", playerId: player.id, roleId: e.target.value })}>
+ {(state.roleChoices || []).map((role) => (
+ <option key={role.id} value={role.id}>{role.name}{role.dealt && role.holder !== player.name ? ` · dealt (${role.holder})` : ""}</option>
+ ))}
+ </select>
+ </label>
+ )}
  {player.roleId === "the-luminary-paradox" && (
  <div className="gbtn" data-testid="paradox-controls">
  <button type="button" data-testid="paradox-lumen" onClick={() => act({ type: "paradox-form", form: "lumen" })}>Make full Lumen</button>
@@ -916,7 +920,7 @@ function Voting({ state, act }) {
  const person = state.players.find((p) => p.name === row.targetName);
  return (
  <p key={index} className="flex items-center gap-2 text-sm">
- {person?.roleId && <span className={`th ${factionClass(person.alignment, !person.alive)}`} style={{ width: 40, height: 54 }}><Portrait roleId={person.roleId} name={person.roleName} dead={!person.alive} form={person.paradoxForm} /></span>}
+ {person?.roleId && <span className={`th ${factionClass(person.alignment, !person.alive)}`}><Portrait roleId={person.roleId} dead={!person.alive} form={person.paradoxForm} preset="thumb" /></span>}
  {row.byName} nominated {row.targetName}.
  </p>
  );
@@ -1044,20 +1048,28 @@ function RoleHome({ state }) {
  portraitSrc={portraitChoice(you.roleId, !you.alive, you.paradoxForm).src}
  portraitFallback={portraitChoice(you.roleId, !you.alive, you.paradoxForm).fallback}
  />
- {you.win && <p className="mt-2" data-testid="win-text">{you.win}</p>}
+ <div className="stats">
+ <div className="stat"><small>Phase</small><b>{state.phaseLabel}</b></div>
+ <div className="stat"><small>Uses</small><b>{you.charges == null ? "—" : you.charges}</b></div>
+ <div className="stat"><small>Living</small><b>{state.seats.filter((seat) => seat.alive).length} / {state.seats.length}</b></div>
+ </div>
+ </div>
+ ) : <h2 className="serif text-3xl">Waiting for the deal</h2>}
+ {(you.roleId || you.ability || you.win || you.teammates) && (
+ <section className="panel">
+ {you.win && <p data-testid="win-text">{you.win}</p>}
  {you.roleId === "the-ashen-child" && <p className="mt-2 px-2 py-1 text-xs uppercase tracking-widest">Do not let them execute you.</p>}
  {you.roleId === "the-shadow-blade" && <p className="mt-2 italic">Earn trust first, strike later.</p>}
  {you.roleId === "voice-of-the-accord" && <p className="label mt-2 text-xs">Your vote counts as 2.</p>}
  {you.roleId === "the-lumen-guard" && <p className="label mt-2 text-xs">Immune to everything except execution.</p>}
  {you.echo != null && <p className="mt-2 border border-dashed p-2 text-sm">{you.echo ? `You hold ${you.echo} for this round.` : "No ability copied yet."}</p>}
  {you.effective && <p className="mt-2 border p-2">For this Ash Fall and Lumination you are acting as {you.effective}.</p>}
- {you.charges != null && <p className="label mt-2 text-xs">Uses held: {you.charges}</p>}
- {!you.alive && <p className="mt-2">You are a Remnant of the Vanished.</p>}
- </div>
- ) : <h2 className="serif text-3xl">Waiting for the deal</h2>}
+ {!you.alive && you.roleId && <p className="mt-2">You are a Remnant of the Vanished.</p>}
  {you.ability && <p className="mt-3">{you.ability}</p>}
  {you.teammates && (
  <p className="mt-3 flex items-center text-sm" data-testid="teammates"><Symbol team="Ashen" /> Ashen teammates: {you.teammates.length ? you.teammates.join(", ") : "you are the only one"}.</p>
+ )}
+ </section>
  )}
  </article>
  <section className="panel" data-testid="seat-list">
@@ -1101,10 +1113,10 @@ function Catalogue({ roles }) {
  })), [roles]);
  return (
  <div className="grid gap-3 pb-24" data-testid="catalogue">
- <div>
+ <section className="panel">
  <h2 className="serif text-3xl">Every role</h2>
  <p className="mt-2 text-sm">The full catalogue of all 26 roles, the same in every game. It does not say which roles were dealt.</p>
- </div>
+ </section>
  {groups.map((group) => (
  <section key={group.team} className={`panel ${factionClass(group.team)}`}>
  <div className="sect" data-testid={`catalogue-${group.team}`}><Symbol team={group.team} size={44} /><h3>{group.team}</h3></div>
@@ -1120,7 +1132,7 @@ function RoleCard({ role }) {
  const thin = (role.ability || "").trim().length < 180;
  return (
  <article className="comp">
- <div className="th"><Portrait roleId={role.id} name={role.name} size={54} /></div>
+ <div className="th"><Portrait roleId={role.id} preset="thumb" /></div>
  <div>
  <h4 className="serif text-xl uppercase">{role.name}</h4>
  <p className="text-sm">{role.short}</p>
@@ -1146,12 +1158,12 @@ function ActPanel({ state, act }) {
  </form>
  )}
  {state.menu.length === 0 && state.phase !== "lobby" && <p className="panel p-4">Nothing for you to submit in this phase. Watch the table, or write to the GM.</p>}
- {state.menu.map((item) => <ActionCard key={item.id} item={item} act={act} />)}
+ {state.menu.map((item) => <ActionCard key={item.id} item={item} act={act} art={state.phase === "ashFall" && state.you.roleId ? { ...portraitChoice(state.you.roleId, !state.you.alive, state.you.paradoxForm), alignment: state.you.alignment, dead: !state.you.alive } : null} portraitRoleId={state.you.roleId} />)}
  </div>
  );
 }
 
-function ActionCard({ item, act }) {
+function ActionCard({ item, act, art, portraitRoleId }) {
  const [targetId, setTargetId] = useState("");
  const [targetId2, setTargetId2] = useState("");
  const [roleId, setRoleId] = useState("");
@@ -1192,7 +1204,15 @@ function ActionCard({ item, act }) {
  }
  return (
  <form data-testid={`form-${item.id}`} className="panel grid gap-2 p-4" onSubmit={submit}>
+ {art?.src ? (
+ <div className="tonight">
+ <Arch preset="action" faction={factionClass(art.alignment, art.dead)} src={art.src} fallback={art.fallback} roleId={portraitRoleId} testId="action-art" alt="" />
+ <div>
+ <div className="label">Tonight</div>
  <p className="text-sm">{item.label}</p>
+ </div>
+ </div>
+ ) : <p className="text-sm">{item.label}</p>}
  {item.targets && (
  <select data-testid="action-target" className="tap rounded-xl border px-3" value={targetId} onChange={(e) => { setTargetId(e.target.value); if (e.target.value === targetId2) setTargetId2(""); }} required>
  <option value="">Choose</option>

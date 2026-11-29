@@ -1,15 +1,19 @@
 # Theming
 
-Emberfall is the current look. Colors, fonts, radii, shadows, glows, and textures live in one file so a later mockup can replace the theme without touching game rules.
+Emberfall is the current look, with the Ember Reliquary layer on top: charred chamfered slabs and round-arch stained-glass frames. Colors, fonts, radii, shadows, glows, and textures live in one file so a later mockup can replace the theme without touching game rules.
 
 ## Where the look lives
 
-- `src/theme/emberfall.css` is the theme. `:root` holds the tokens. `.f-lumen`, `.f-ashen`, `.f-unaligned`, and `.f-remnant` override `--acc`, `--acc-2`, `--acc-soft`, and `--glow`.
-- `src/theme/ui.jsx` is the visual kit: `Stage`, `Fuse`, `TabBar`, `Avatar`, and `RoleHero`. These components do not decide votes, deaths, privacy, or phase changes.
+- `src/theme/emberfall.css` is the theme. `:root` holds the tokens. `.f-lumen`, `.f-ashen`, `.f-unaligned`, and `.f-remnant` override `--acc`, `--acc-2`, `--acc-soft`, `--glow`, and `--glass`.
+- `src/theme/ui.jsx` is the visual kit: `Stage`, `Fuse`, `TabBar`, `Avatar`, `Arch`, and `RoleHero`. These components do not decide votes, deaths, privacy, or phase changes.
 - `src/index.css` only imports Tailwind (layout) and the theme.
 - `index.html` loads the Google fonts named by the theme.
 
-Textures and phase paintings are in `public/theme/`. Small role thumbnails stay in `public/portraits/` and `public/portraits-remnant/`.
+Textures and phase paintings are in `public/theme/`. Stained glass is `public/theme/tex/glass-lumen.webp`, `glass-ashen.webp`, `glass-unaligned.webp`, and `glass-remnant.webp`. Slab grain is `public/theme/tex/slab-smoke.webp`. The lobby card back is `public/theme/bg/card-back.webp`. Role art stays in `public/portraits/` and `public/portraits-remnant/`.
+
+## Reliquary tokens
+
+`--rq-*` names are aliases for the Emberfall tokens when a match exists (`--rq-ember` is `var(--ember)`, `--rq-text` is `var(--bone)`, `--rq-font-display` is `var(--font-display)`). New Reliquary-only values live beside them: `--rq-chamfer` (12px), `--rq-chamfer-sm` (8px), `--rq-lead`, `--rq-slab-rim-top`, `--rq-slab-rim-bot`, `--rq-glass-size`, and `--glass`. Faction classes set `--glass` to that side's texture. Dead art uses `.f-remnant`. A Paradox frame uses his current form because the frame reads his alignment, and death still switches it to remnant glass.
 
 ## Change a color or font
 
@@ -24,8 +28,10 @@ Faction glow follows whoever is looking. `Stage` gets `f-lumen`, `f-ashen`, `f-u
 | Page frame, smoke, embers, phase painting | `Stage` | `.stage` |
 | Timer | `Fuse` | `.fuse`, `.track` |
 | Bottom tabs | `TabBar` | `.tabbar` |
-| Role card | `RoleHero` | `.hero`, `.ident` |
-| Panels | markup `className="panel"` | `.panel` |
+| Role card | `RoleHero` | `.arch.arch--card`, `.ident` |
+| Art frame | `Arch` | `.arch`, `.arch--card`, `.arch--lobby`, `.arch--action`, `.arch--gm`, `.arch--thumb` |
+| Panels / slabs | markup `className="panel"` | `.panel` |
+| Stat tiles | markup `className="stat"` | `.stat` |
 | Primary button | markup `className="btn"` | `.btn` |
 | GM player tile | markup `className="tile"` | `.tile` |
 
