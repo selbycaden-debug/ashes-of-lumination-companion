@@ -3,6 +3,10 @@ import fs from "node:fs";
 
 const NAMES = ["Ava", "Ben", "Cara", "Dee", "Eli"];
 
+function rowByRole(page, text) {
+  return page.getByTestId("player-row").filter({ has: page.locator(".rl", { hasText: text }) });
+}
+
 async function submitForms(page, ids) {
   for (const id of ids) {
     const form = page.getByTestId(id);
@@ -36,6 +40,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
     const page = await context.newPage();
     await page.goto(`/?room=${code}`);
     await expect(page.getByTestId("join-code")).toHaveValue(code);
+    if (name === "Ava") await page.screenshot({ path: "/opt/cursor/artifacts/lobby-join.png" });
     await page.getByTestId("join-name").fill(name);
     await page.getByTestId("join-submit").click();
     await expect(page.getByText("Waiting for the deal")).toBeVisible();
@@ -65,6 +70,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await expect(players[0].getByTestId("role-name")).toBeVisible();
   await gm.getByTestId("advance").click();
   await expect(gm.getByRole("heading", { name: /Ash Fall/ })).toBeVisible();
+  await expect(gm.getByTestId("change-role")).toHaveCount(0);
   await expect(players[0].getByTestId("reveal")).toHaveCount(0);
   await expect(gm.getByTestId("ashfall-summary")).toContainText("Nothing here has been applied");
   await expect(gm.getByTestId("night-progress")).toContainText("of");
@@ -81,16 +87,20 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await gm.screenshot({ path: "screenshots/gm-phone.png", fullPage: true });
   await players[0].screenshot({ path: "screenshots/player-phone.png", fullPage: true });
 
+  let nightShot = false;
   for (const page of players) {
     await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (!nightShot && await page.getByTestId("action-art").count()) {
+      await page.screenshot({ path: "/opt/cursor/artifacts/night-action.png" });
+      nightShot = true;
+    }
     const forms = page.locator("[data-testid^='form-']");
     const count = await forms.count();
     const ids = [];
     for (let i = 0; i < count; i++) ids.push(await forms.nth(i).getAttribute("data-testid"));
     await submitForms(page, ids);
   }
-  await players[0].getByRole("button", { name: "Act", exact: true }).click();
-  await players[0].screenshot({ path: "/opt/cursor/artifacts/night-action.png" });
+  expect(nightShot).toBe(true);
   await expect.poll(async () => {
     for (const page of players) {
       if (await page.getByText("Action submitted").count()) return true;
@@ -121,15 +131,19 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await gm.getByTestId("advance").click();
   await expect(gm.getByRole("heading", { name: /Dawn Accord/ })).toBeVisible();
 
+  let voteShot = false;
   for (const page of players) {
     await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (!voteShot) {
+      await page.screenshot({ path: "/opt/cursor/artifacts/vote.png" });
+      voteShot = true;
+    }
     await submitForms(page, ["form-nomination"]);
   }
   for (const page of players) {
     await expect(page.getByText("Nomination submitted")).toBeVisible();
     await submitForms(page, ["form-vote"]);
   }
-  await players[0].screenshot({ path: "/opt/cursor/artifacts/vote.png" });
   await gm.getByRole("button", { name: "Vote", exact: true }).click();
   await expect(gm.getByTestId("voting-tab")).toContainText("Nominations");
   await gm.getByTestId("execution-choice").selectOption("NO_EXEC");
@@ -168,8 +182,25 @@ test("GM kill and mire notes stay private, and the table does not end itself", a
     players.push(page);
   }
   await gm.getByTestId("deal").click();
-  const tyrant = gm.getByTestId("player-row").filter({ hasText: "The Ashen Tyrant" });
+  const tyrant = rowByRole(gm, "The Ashen Tyrant");
   await expect(tyrant).toBeVisible();
+  const lumenRow = rowByRole(gm, "· Lumen").first();
+  const editedName = (await lumenRow.locator("h3").innerText()).trim().split(/\s+/)[0];
+  const editable = gm.getByTestId("player-row").filter({ has: gm.locator("h3", { hasText: editedName }) });
+  const roleSelect = editable.getByTestId("change-role");
+  await expect(roleSelect).toBeVisible();
+  await expect(roleSelect.locator("option", { hasText: "· dealt" }).first()).toHaveText(/dealt/);
+  const currentRole = await roleSelect.inputValue();
+  const openRole = await roleSelect.locator("option").evaluateAll((options, current) => {
+    const choice = options.find((option) => option.value !== current && !option.textContent.includes("dealt"));
+    return choice ? choice.value : "";
+  }, currentRole);
+  await roleSelect.selectOption(openRole);
+  const editedRole = (await roleSelect.locator("option:checked").innerText()).split(" · ")[0];
+  await expect(players[NAMES.indexOf(editedName)].getByTestId("role-name")).toHaveText(editedRole);
+  await editable.screenshot({ path: "/opt/cursor/artifacts/change-role.png" });
+  await players[NAMES.indexOf(editedName)].screenshot({ path: "/opt/cursor/artifacts/role-changed.png" });
+  await roleSelect.selectOption(currentRole);
   await gm.getByTestId("gm-table").screenshot({ path: "/opt/cursor/artifacts/gm-phone.png" });
   await gm.setViewportSize({ width: 1280, height: 800 });
   await gm.screenshot({ path: "/opt/cursor/artifacts/gm-laptop.png" });
@@ -202,7 +233,7 @@ test("GM kill and mire notes stay private, and the table does not end itself", a
   await expect(gm.getByTestId("win-suggestion")).toHaveCount(0);
   await expect(seat.getByTestId("public-log")).toHaveCount(0);
 
-  const lumen = gm.getByTestId("player-row").filter({ hasText: "· Lumen" }).first();
+  const lumen = rowByRole(gm, "· Lumen").first();
   const lumenName = (await lumen.locator("h3").innerText()).trim().split(/\s+/)[0];
   const lumenPage = players[NAMES.indexOf(lumenName)];
   await lumen.getByTestId("gm-mire").click();
@@ -214,7 +245,7 @@ test("GM kill and mire notes stay private, and the table does not end itself", a
   await lumenPage.getByTestId("open-catalogue").click();
   await expect(lumenPage.getByTestId("catalogue-Lumen").getByTestId("symbol-symbol-lumen-128")).toHaveAttribute("src", /symbol-lumen-128\.webp\?v=/);
   await expect(lumenPage.getByTestId("catalogue-Unaligned").getByTestId("symbol-symbol-unaligned-128")).toHaveAttribute("src", /symbol-unaligned-128\.webp\?v=/);
-  await lumenPage.getByTestId("catalogue-Lumen").screenshot({ path: "/opt/cursor/artifacts/all-roles-lumen.png" });
+  await lumenPage.locator("section").filter({ has: lumenPage.getByTestId("catalogue-Lumen") }).screenshot({ path: "/opt/cursor/artifacts/all-roles-lumen.png" });
   await lumenPage.getByTestId("catalogue-Unaligned").scrollIntoViewIfNeeded();
   await lumenPage.getByTestId("catalogue-Unaligned").screenshot({ path: "/opt/cursor/artifacts/all-roles-unaligned.png" });
   await lumenPage.getByTestId("catalogue").screenshot({ path: "/opt/cursor/artifacts/all-roles-symbols.png" });
@@ -278,7 +309,7 @@ test("GM roles, player Roles, Paradox form, and rejoin", async ({ browser, reque
   await player.getByRole("button", { name: "Role", exact: true }).click();
   await gm.getByRole("button", { name: "Table", exact: true }).click();
 
-  const row = gm.getByTestId("player-row").filter({ hasText: "The Luminary Paradox" });
+  const row = rowByRole(gm, "The Luminary Paradox");
   await expect(row.getByTestId("paradox-controls")).toBeVisible();
   await expect(row.getByTestId("seat-online")).toBeVisible();
   await row.screenshot({ path: "/opt/cursor/artifacts/paradox-controls.png" });
@@ -312,4 +343,27 @@ test("GM roles, player Roles, Paradox form, and rejoin", async ({ browser, reque
   await gm.screenshot({ path: "/opt/cursor/artifacts/gm-rejoin.png" });
   await gm.getByTestId("rejoin").click();
   await expect(gm.getByTestId("gm-table")).toContainText("The Luminary Paradox");
+});
+
+test("an Unaligned role card uses the violet glass frame", async ({ browser, request }) => {
+  const names = ["Ava", "Ben", "Cara", "Dee", "Eli", "Fay", "Gus", "Hana", "Ivo", "Jun"];
+  const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+  const tokens = {};
+  for (const name of names) {
+    const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+    tokens[name] = joined.token;
+  }
+  const dealt = await (await request.post("/api/action", {
+    headers: { authorization: `Bearer ${created.gmToken}` },
+    data: { type: "deal" },
+  })).json();
+  const unaligned = dealt.state.players.find((player) => player.alignment === "Unaligned");
+  expect(unaligned).toBeTruthy();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript((token) => localStorage.setItem("aol-seat-token", token), tokens[unaligned.name]);
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByTestId("role-chip")).toHaveText("Unaligned");
+  await expect(page.getByTestId("role-frame").locator(".arch")).toHaveClass(/f-unaligned/);
+  await page.screenshot({ path: "/opt/cursor/artifacts/role-card-unaligned.png" });
 });

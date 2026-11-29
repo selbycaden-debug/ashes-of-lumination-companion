@@ -721,3 +721,59 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     await close();
   }
 });
+
+test("the GM can reassign or swap roles until the first Ash Fall", () => {
+  const extras = { chats: [], statements: [], code: "EDIT" };
+  let state = applyForcedDeal(blankState(), [
+    { name: "Mina", roleId: "the-ashen-mind" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Fern", roleId: "the-foresight-elder" },
+    { name: "Vera", roleId: "voice-of-the-accord" },
+    { name: "Cora", roleId: "the-civic-luminary" },
+  ]);
+  const id = (name) => state.players.find((player) => player.name === name).id;
+  state = reduce(state, { type: "change-role", playerId: id("Vera"), roleId: "the-lumen-guard" });
+  assert.equal(state.players.find((player) => player.name === "Vera").roleId, "the-lumen-guard");
+  assert.equal(state.players.find((player) => player.name === "Vera").team, "Lumen");
+  assert.equal(state.roleWarning, "");
+  const vera = viewFor(state, { kind: "player", playerId: id("Vera"), name: "Vera" }, extras);
+  assert.equal(vera.you.roleName, "The Lumen Guard");
+  assert.equal(vera.you.alignment, "Lumen");
+  assert.match(vera.you.ability, /Immune to everything except execution/);
+  assert.equal(vera.roleChoices, undefined);
+  assert.equal(vera.roleWarning, undefined);
+  state = reduce(state, { type: "change-role", playerId: id("Vera"), roleId: "the-foresight-elder" });
+  assert.equal(state.players.find((player) => player.name === "Vera").roleId, "the-foresight-elder");
+  assert.equal(state.players.find((player) => player.name === "Fern").roleId, "the-lumen-guard");
+  assert.equal(state.players.find((player) => player.name === "Fern").team, "Lumen");
+  const mind = viewFor(state, { kind: "player", playerId: id("Mina"), name: "Mina" }, extras);
+  assert.equal(mind.mindList.find((row) => row.name === "Fern").roleId, "the-lumen-guard");
+  assert.notEqual(mind.mindList.find((row) => row.name === "Vera").roleId, "the-foresight-elder");
+  assert.equal(mind.mindList.find((row) => row.name === "Vera").roleName.includes("Foresight"), false);
+  state = reduce(state, { type: "change-role", playerId: id("Tor"), roleId: "the-self-known" });
+  assert.equal(state.players.find((player) => player.name === "Tor").roleId, "the-self-known");
+  assert.match(state.roleWarning, /No Ashen Tyrant/);
+  const gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
+  assert.equal(gm.roleEdit, true);
+  assert.match(gm.roleWarning, /No Ashen Tyrant/);
+  assert.equal(gm.roleChoices.length, 26);
+  assert.equal(gm.roleChoices.find((role) => role.id === "the-lumen-guard").dealt, true);
+  assert.equal(gm.roleChoices.find((role) => role.id === "the-red-scar").dealt, false);
+  state = reduce(state, { type: "start" });
+  assert.equal(viewFor(state, { kind: "gm", name: "Caden" }, extras).roleEdit, false);
+  assert.throws(() => reduce(state, { type: "change-role", playerId: id("Tor"), roleId: "the-ashen-tyrant" }), /first Ash Fall/);
+
+  const lumen = ROLES.filter((role) => role.team === "Lumen").map((role) => role.id);
+  const seats = [
+    { name: "P1", roleId: "the-ashen-tyrant" },
+    { name: "P2", roleId: "the-ashen-mind" },
+    { name: "P3", roleId: "the-ashen-mirebane" },
+    { name: "P4", roleId: "the-red-scar" },
+    ...lumen.slice(0, 12).map((roleId, index) => ({ name: "L" + index, roleId })),
+  ];
+  let wide = applyForcedDeal(blankState(), seats);
+  wide = reduce(wide, { type: "change-role", playerId: wide.players.find((player) => player.name === "P4").id, roleId: lumen[12] });
+  assert.equal(wide.players.find((player) => player.name === "P4").team, "Lumen");
+  assert.match(wide.roleWarning, /exactly 4 Ashen/);
+  assert.equal(wide.players.filter((player) => player.team === "Ashen").length, 3);
+});

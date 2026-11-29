@@ -67,27 +67,45 @@ export function Avatar({ name, you = false, dead = false }) {
   return <span className={`av ${you ? "you" : ""} ${dead ? "dead" : ""}`}>{letter}</span>;
 }
 
+export function Arch({ preset = "card", src, fallback = "", faction = "", testId, roleId, alt = "" }) {
+  const [shown, setShown] = useState(src);
+  useEffect(() => {
+    setShown(src);
+  }, [src]);
+  return (
+    <figure className={`arch arch--${preset} ${faction}`.trim()}>
+      <div className="arch__lead">
+        <div className="arch__glass">
+          <div className="arch__inner">
+            <img
+              className="arch__art"
+              src={shown}
+              alt={alt}
+              data-testid={testId}
+              data-role={roleId || undefined}
+              onError={() => {
+                if (fallback && shown !== fallback) setShown(fallback);
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
 export function RoleHero({ roleId, roleName, alignment, dead, symbolSrc, portraitSrc, portraitFallback }) {
   const preferred = portraitSrc || (dead ? `/portraits-remnant/${roleId}-remnant.webp?v=3` : `/portraits/${roleId}.webp?v=3`);
-  const [src, setSrc] = useState(preferred);
-  useEffect(() => {
-    setSrc(preferred);
-  }, [preferred]);
   return (
-    <div data-testid="role-frame">
-      <div className="hero">
-        <img
-          className="pt"
-          src={src}
-          alt=""
-          data-testid={dead ? "remnant-portrait" : "portrait"}
-          data-role={roleId}
-          onError={() => {
-            if (portraitFallback && src !== portraitFallback) setSrc(portraitFallback);
-          }}
-        />
-        <div className="glow" />
-      </div>
+    <div className="role-stand" data-testid="role-frame">
+      <Arch
+        preset="card"
+        faction={factionClass(alignment, dead)}
+        src={preferred}
+        fallback={portraitFallback}
+        roleId={roleId}
+        testId={dead ? "remnant-portrait" : "portrait"}
+      />
       <div className="ident">
         <img className="sym" src={symbolSrc} alt="" data-testid="frame-symbol" />
         <h2 data-testid="role-name">{roleName}</h2>
