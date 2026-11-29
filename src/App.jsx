@@ -2,7 +2,31 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
 
 const TOKEN_KEY = "aol-seat-token";
+const SAVED_KEY = "aol-saved-seat";
 const ASSET_VERSION = "3";
+
+function readSaved() {
+ try {
+  return JSON.parse(localStorage.getItem(SAVED_KEY) || "null");
+ } catch {
+  return null;
+ }
+}
+
+function portraitChoice(roleId, dead, form) {
+ const split = dead
+  ? `/portraits-remnant/${roleId}-remnant.webp?v=${ASSET_VERSION}`
+  : `/portraits/${roleId}.webp?v=${ASSET_VERSION}`;
+ if (roleId === "the-luminary-paradox" && (form === "lumen" || form === "ashen")) {
+  return {
+   src: dead
+    ? `/portraits-remnant/the-luminary-paradox-${form}-remnant.webp?v=${ASSET_VERSION}`
+    : `/portraits/the-luminary-paradox-${form}.webp?v=${ASSET_VERSION}`,
+   fallback: split,
+  };
+ }
+ return { src: split, fallback: "" };
+}
 
 function symbolFile(team) {
  if (team === "Ashen" || team === "ashen") return "symbol-ashen-128";
@@ -14,11 +38,13 @@ function symbolSrc(team) {
  return `/symbols/${symbolFile(team)}.webp?v=${ASSET_VERSION}`;
 }
 
-function Portrait({ roleId, name, size = 112, dead = false }) {
+function Portrait({ roleId, name, size = 112, dead = false, form = "" }) {
+ const picked = portraitChoice(roleId, dead, form);
+ const [src, setSrc] = useState(picked.src);
+ useEffect(() => {
+  setSrc(picked.src);
+ }, [picked.src]);
  if (!roleId) return null;
- const src = dead
- ? `/portraits-remnant/${roleId}-remnant.webp?v=${ASSET_VERSION}`
- : `/portraits/${roleId}.webp?v=${ASSET_VERSION}`;
  const height = size === 112 ? Math.round(size * 1.25) : Math.round(size * 4 / 3);
  return (
  <img
@@ -28,9 +54,18 @@ function Portrait({ roleId, name, size = 112, dead = false }) {
  height={height}
  data-testid={dead ? "remnant-portrait" : "portrait"}
  data-role={roleId}
+ onError={() => {
+  if (picked.fallback && src !== picked.fallback) setSrc(picked.fallback);
+ }}
  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
  />
  );
+}
+
+function SeatDot({ presence, name }) {
+ const row = (presence || []).find((item) => item.name === name);
+ const on = Boolean(row?.connected);
+ return <span className={`seat-dot ${on ? "on" : ""}`} data-testid={on ? "seat-online" : "seat-offline"} title={on ? "Connected" : "Disconnected"} />;
 }
 
 function Symbol({ team, size = 22 }) {
@@ -96,7 +131,10 @@ function useSeat(token) {
  const connect = () => {
  const proto = location.protocol === "https:" ? "wss" : "ws";
  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
- ws.onopen = () => setConnected(true);
+ ws.onopen = () => {
+ setConnected(true);
+ pull();
+ };
  ws.onmessage = (event) => {
  const msg = JSON.parse(event.data);
  if (msg.state) setState(msg.state);
@@ -108,9 +146,14 @@ function useSeat(token) {
  };
  pull();
  connect();
+ const onVis = () => {
+  if (document.visibilityState === "visible") pull();
+ };
+ document.addEventListener("visibilitychange", onVis);
  return () => {
  stop = true;
  clearTimeout(timer);
+ document.removeEventListener("visibilitychange", onVis);
  ws?.close();
  };
  }, [token]);
@@ -135,8 +178,15 @@ export default function App() {
  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
  const seat = useSeat(token);
 
- function remember(next) {
+ function remember(next, meta) {
  localStorage.setItem(TOKEN_KEY, next);
+ const prior = readSaved() || {};
+ localStorage.setItem(SAVED_KEY, JSON.stringify({
+ token: next,
+ name: meta?.name || prior.name || "",
+ code: meta?.code || prior.code || "",
+ kind: meta?.kind || prior.kind || "player",
+ }));
  setToken(next);
  }
 
@@ -144,6 +194,15 @@ export default function App() {
  localStorage.removeItem(TOKEN_KEY);
  setToken("");
  }
+
+ useEffect(() => {
+ if (!token || !seat.state?.code) return;
+ const prior = readSaved() || {};
+ const meta = seat.state.kind === "gm"
+ ? { name: prior.name || "GM", code: seat.state.code, kind: "gm" }
+ : { name: seat.state.you?.name || prior.name || "", code: seat.state.code, kind: "player" };
+ localStorage.setItem(SAVED_KEY, JSON.stringify({ token, ...meta }));
+ }, [token, seat.state]);
 
  if (!token) return <Gate presetCode={params.get("room") || ""} onToken={remember} />;
  if (!seat.state) {
@@ -181,7 +240,7 @@ function Gate({ presetCode, onToken }) {
  setError("");
  try {
  const data = await api("/api/games", { body: { gmName: gmName || "Caden" } });
- onToken(data.gmToken);
+ onToken(data.gmToken, { name: gmName || "Caden", code: data.code, kind: "gm" });
  } catch (err) {
  setError(err.message);
  } finally {
@@ -195,8 +254,36 @@ function Gate({ presetCode, onToken }) {
  setError("");
  try {
  const data = await api(`/api/games/${code.trim().toUpperCase()}/join`, { body: { name } });
- onToken(data.token);
+ onToken(data.token, { name, code: data.code, kind: "player" });
  } catch (err) {
+ setError(err.message);
+ } finally {
+ setBusy(false);
+ }
+ }
+
+ const saved = readSaved();
+ const room = (code || "").trim().toUpperCase();
+ const canRejoin = Boolean(saved?.token && saved.code && (!room || room === String(saved.code).toUpperCase()));
+
+ async function rejoinSeat() {
+ if (!saved?.token) return;
+ setBusy(true);
+ setError("");
+ try {
+ await api("/api/state", { token: saved.token });
+ onToken(saved.token, saved);
+ } catch (err) {
+ if (saved.kind === "player" && saved.code && saved.name) {
+ try {
+ const data = await api(`/api/games/${saved.code}/join`, { body: { name: saved.name } });
+ onToken(data.token, { name: saved.name, code: data.code, kind: "player" });
+ return;
+ } catch (joinErr) {
+ setError(joinErr.message);
+ return;
+ }
+ }
  setError(err.message);
  } finally {
  setBusy(false);
@@ -228,6 +315,11 @@ function Gate({ presetCode, onToken }) {
  </label>
  <button data-testid="join-submit" className="btn" disabled={busy}>Join</button>
  </form>
+ {canRejoin && (
+ <button type="button" data-testid="rejoin" className="btn" disabled={busy} onClick={rejoinSeat}>
+ Rejoin as {saved.name || (saved.kind === "gm" ? "GM" : "your seat")}
+ </button>
+ )}
  {error && <p className="danger" data-testid="error-banner">{error}</p>}
  </div>
  </Stage>
@@ -259,15 +351,20 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <button className="bare" onClick={onLeave}>Leave</button>
  </div>
  </header>
- {!state.dealt ? (
- <Lobby state={state} act={act} link={link} />
- ) : state.phase === "ended" && state.recap ? (
+ {state.phase === "ended" && state.recap ? (
  <Recap recap={state.recap} gm />
  ) : (
  <>
+ {!state.dealt && tab !== "roles" && <Lobby state={state} act={act} link={link} />}
+ {!state.dealt && (
+ <button type="button" data-testid="gm-roles" className="bare" onClick={() => setTab(tab === "roles" ? "table" : "roles")}>{tab === "roles" ? "Back to the table" : "All roles"}</button>
+ )}
+ {!state.dealt && tab === "roles" && <Catalogue roles={state.catalogue} />}
+ {state.dealt && (
+ <>
  <PhaseClock state={state} act={act} />
  <PhaseBar state={state} act={act} />
- {state.phase === "ashFall" && <AshfallPanel state={state} act={act} />}
+ {(state.phase === "ashFall" || state.phase === "lumination") && <AshfallPanel state={state} act={act} />}
  {state.phase === "setup" && <SoulboundCard state={state} act={act} />}
  {state.reminders?.length > 0 && (
  <section className="panel mb-4 p-4 text-sm">
@@ -278,9 +375,16 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  </section>
  )}
  <PublicNotices state={state} />
- <div className="gm-layout">
+ </>
+ )}
+ {state.dealt && <div className="gm-layout">
  <div>
- <TabBar tab={tab} onChange={setTab} tabs={[{ id: "table", label: "Table" }, { id: "chat", label: "Chat" }, { id: "log", label: "Log" }, { id: "voting", label: "Vote" }]} />
+ <TabBar
+ tab={tab}
+ onChange={setTab}
+ tabs={[{ id: "table", label: "Table" }, { id: "chat", label: "Chat" }, { id: "log", label: "Log" }, { id: "voting", label: "Vote" }, { id: "roles", label: "Roles", testid: "gm-roles" }]}
+ />
+ {tab === "roles" && <Catalogue roles={state.catalogue} />}
  {tab === "table" && <GmTable state={state} act={act} />}
  {tab === "chat" && <GmChat state={state} act={act} />}
  {tab === "log" && <GmLog state={state} />}
@@ -299,7 +403,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  {(state.intentLog || []).slice(0, 8).map((line, index) => <p key={index} className="muted">{line}</p>)}
  </section>
  </aside>
- </div>
+ </div>}
  </>
  )}
  </div>
@@ -320,7 +424,7 @@ function Lobby({ state, act, link }) {
  <ul className="mt-2 grid gap-2" data-testid="seat-list">
  {state.seats.map((seat, index) => (
  <li key={seat.id} className="flex items-center justify-between gap-2">
- <span>{index + 1}. {seat.name}</span>
+ <span className="flex items-center gap-2"><SeatDot presence={state.presence} name={seat.name} />{index + 1}. {seat.name}</span>
  <span className="flex gap-2">
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "up" })}>Up</button>
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "down" })}>Down</button>
@@ -510,6 +614,10 @@ function recapText(recap) {
  lines.push("", "Deaths");
  if (!recap.deaths.length) lines.push("Nobody died.");
  for (const death of recap.deaths) lines.push(death.name + " died on " + death.when + " by " + death.how + ".");
+ if (recap.paradox?.length) {
+ lines.push("", "The Luminary Paradox");
+ for (const line of recap.paradox) lines.push(line);
+ }
  lines.push("", "What happened");
  for (const segment of recap.segments) {
  lines.push("", segment.title);
@@ -554,6 +662,14 @@ function Recap({ recap, gm = false }) {
  {recap.deaths.map((death) => <li key={death.name + death.when}>{death.name} died on {death.when} by {death.how}.</li>)}
  </ul>
  </div>
+ {recap.paradox?.length > 0 && (
+ <div data-testid="recap-paradox">
+ <h3 className="serif text-2xl">The Luminary Paradox</h3>
+ <ul className="mt-2 grid gap-1 text-sm">
+ {recap.paradox.map((line) => <li key={line}>{line}</li>)}
+ </ul>
+ </div>
+ )}
  <div>
  <h3 className="serif text-2xl">What happened</h3>
  {recap.segments.length === 0 && <p className="mt-2 text-sm">No phases were recorded.</p>}
@@ -612,11 +728,18 @@ function GmTable({ state, act }) {
  {state.players.map((player) => (
  <article key={player.id} className={`tile ${factionClass(player.alignment, !player.alive)} ${player.alive ? "" : "dead"}`} data-testid="player-row">
  <div className="th">
- <Portrait roleId={player.roleId} name={player.roleName} size={62} dead={!player.alive} />
+ <Portrait roleId={player.roleId} name={player.roleName} size={62} dead={!player.alive} form={player.paradoxForm} />
  </div>
  <div>
- <h3 className="nm">{player.name} <Symbol team={player.alignment} size={18} /> {!player.alive && <span className="chip dead">dead</span>}</h3>
+ <h3 className="nm"><SeatDot presence={state.presence} name={player.name} />{player.name} <Symbol team={player.alignment} size={18} /> {!player.alive && <span className="chip dead">dead</span>}</h3>
  <p className="rl">{player.roleName || "Undealt"} · {player.alignment}</p>
+ {player.roleId === "the-luminary-paradox" && (
+ <div className="gbtn" data-testid="paradox-controls">
+ <button type="button" data-testid="paradox-lumen" onClick={() => act({ type: "paradox-form", form: "lumen" })}>Make full Lumen</button>
+ <button type="button" data-testid="paradox-ashen" onClick={() => act({ type: "paradox-form", form: "ashen" })}>Make full Ashen</button>
+ <button type="button" data-testid="paradox-split" onClick={() => act({ type: "paradox-form", form: "split" })}>Split</button>
+ </div>
+ )}
  <div className="gbtn">
  {chips(player).map((chip) => <span key={chip.text} className={`chip ${chip.kind}`}>{chip.text}</span>)}
  <button type="button" data-testid="set-ash" disabled={player.alignment === "Ashen"} title={player.alignment === "Ashen" ? "Ashen are immune" : "Set Ash Touched"} onClick={() => act({ type: "ash-touched", playerId: player.id })}>Set Ash Touched</button>
@@ -649,7 +772,10 @@ function chips(player) {
  player.cancelled && { kind: "", text: "Cancelled" },
  player.syndicate && { kind: "", text: "Syndicate" },
  player.soulboundWith && { kind: "soul", text: `Soulbound ${player.soulboundWith}` },
- player.converted && { kind: "", text: "Converted" },
+ player.paradoxForm === "split" && { kind: "", text: "Split" },
+ player.paradoxForm === "lumen" && { kind: "", text: "Full Lumen" },
+ player.paradoxForm === "ashen" && { kind: "", text: "Full Ashen" },
+ player.converted && player.paradoxForm !== "ashen" && { kind: "", text: "Converted" },
  player.holdsKill && { kind: "", text: "Holds the kill" },
  player.echoCopy && { kind: "", text: `Copying ${player.echoCopy}` },
  player.recruitShield && { kind: "shield", text: "Recruit shield ready" },
@@ -730,9 +856,9 @@ function AshfallPanel({ state, act }) {
  const summary = state.ashfallSummary;
  return (
  <section className="panel mb-4 grid gap-3 p-4" data-testid="ashfall-summary">
- <h2 className="serif text-2xl">Ashfall summary</h2>
- <p className="text-sm">{summary?.headline || "Ashfall summary. Nothing here has been applied."}</p>
- {(summary?.lines || []).length === 0 && <p className="text-sm">No night actions submitted yet.</p>}
+ <h2 className="serif text-2xl">{state.phase === "lumination" ? "Day actions" : "Ashfall summary"}</h2>
+ <p className="text-sm">{summary?.headline || "Nothing here has been applied."}</p>
+ {(summary?.lines || []).length === 0 && <p className="text-sm">No actions submitted yet.</p>}
  {(summary?.lines || []).map((line) => <SummaryLine key={line.id} line={line} act={act} />)}
  <div className="grid gap-3" data-testid="night-actions">
  {(state.nightActions || []).map((action) => <NightRow key={action.id} action={action} players={state.players} act={act} />)}
@@ -790,7 +916,7 @@ function Voting({ state, act }) {
  const person = state.players.find((p) => p.name === row.targetName);
  return (
  <p key={index} className="flex items-center gap-2 text-sm">
- {person?.roleId && <span className={`th ${factionClass(person.alignment, !person.alive)}`} style={{ width: 40, height: 54 }}><Portrait roleId={person.roleId} name={person.roleName} dead={!person.alive} /></span>}
+ {person?.roleId && <span className={`th ${factionClass(person.alignment, !person.alive)}`} style={{ width: 40, height: 54 }}><Portrait roleId={person.roleId} name={person.roleName} dead={!person.alive} form={person.paradoxForm} /></span>}
  {row.byName} nominated {row.targetName}.
  </p>
  );
@@ -843,8 +969,15 @@ function GmLog({ state }) {
 
 function PlayerScreen({ state, act, error, connected, onLeave }) {
  const [tab, setTab] = useState("role");
- const [rolesOpen, setRolesOpen] = useState(false);
  const you = state.you;
+ const tabs = [
+ { id: "role", label: "Role" },
+ ...(state.mindList ? [{ id: "mind", label: "Mind" }] : []),
+ { id: "roles", label: "Roles", testid: "open-catalogue" },
+ { id: "act", label: "Act" },
+ { id: "chat", label: "Chat" },
+ { id: "notes", label: "Notes" },
+ ];
  return (
  <div>
  <Banner error={error} connected={connected} />
@@ -854,23 +987,18 @@ function PlayerScreen({ state, act, error, connected, onLeave }) {
  <h1 className="serif text-4xl">{labelPhase(state)}</h1>
  </div>
  <div className="flex gap-3">
- {state.phase !== "ended" && <button type="button" data-testid="open-catalogue" className="bare" onClick={() => setRolesOpen(true)}>All roles</button>}
  <RulebookButton state={state} />
  <button className="bare" onClick={onLeave}>Leave</button>
  </div>
  </header>
- {rolesOpen && state.phase !== "ended" && <Catalogue roles={state.catalogue} onClose={() => setRolesOpen(false)} />}
  {state.phase === "ended" && state.recap ? <Recap recap={state.recap} /> : (
  <>
  {state.dealt && <PhaseClock state={state} />}
  {state.nightOfPeace && state.phase === "ashFall" && <p className="acc" data-testid="night-of-peace">A night of peace. The inherited kill does not fall.</p>}
- <TabBar
- tab={tab}
- onChange={setTab}
- tabs={(state.mindList ? ["role", "mind", "act", "chat", "notes"] : ["role", "act", "chat", "notes"]).map((id) => ({ id, label: id === "act" ? "Act" : id === "mind" ? "Mind" : id[0].toUpperCase() + id.slice(1) }))}
- />
+ <TabBar tab={tab} onChange={setTab} tabs={tabs} />
  {tab === "role" && <RoleHome state={state} />}
  {tab === "mind" && <MindHome list={state.mindList} />}
+ {tab === "roles" && state.phase !== "ended" && <Catalogue roles={state.catalogue} />}
  {tab === "act" && <ActPanel state={state} act={act} />}
  {tab === "chat" && <PlayerChat state={state} act={act} />}
  {tab === "notes" && <Notes you={you} act={act} />}
@@ -907,7 +1035,16 @@ function RoleHome({ state }) {
  <article>
  {you.roleId ? (
  <div>
- <RoleHero roleId={you.roleId} roleName={you.roleName} alignment={you.alignment} dead={!you.alive} symbolSrc={symbolSrc(you.alignment)} />
+ <RoleHero
+ roleId={you.roleId}
+ roleName={you.roleName}
+ alignment={you.alignment}
+ dead={!you.alive}
+ symbolSrc={symbolSrc(you.alignment)}
+ portraitSrc={portraitChoice(you.roleId, !you.alive, you.paradoxForm).src}
+ portraitFallback={portraitChoice(you.roleId, !you.alive, you.paradoxForm).fallback}
+ />
+ {you.win && <p className="mt-2" data-testid="win-text">{you.win}</p>}
  {you.roleId === "the-ashen-child" && <p className="mt-2 px-2 py-1 text-xs uppercase tracking-widest">Do not let them execute you.</p>}
  {you.roleId === "the-shadow-blade" && <p className="mt-2 italic">Earn trust first, strike later.</p>}
  {you.roleId === "voice-of-the-accord" && <p className="label mt-2 text-xs">Your vote counts as 2.</p>}
@@ -957,26 +1094,23 @@ function RoleHome({ state }) {
  );
 }
 
-function Catalogue({ roles, onClose }) {
+function Catalogue({ roles }) {
  const groups = useMemo(() => ["Lumen", "Ashen", "Unaligned"].map((team) => ({
  team,
  roles: roles.filter((role) => role.team === team),
  })), [roles]);
  return (
- <div className="fixed inset-0 z-10 overflow-auto p-4" data-testid="catalogue">
- <div className="mx-auto max-w-3xl">
- <div className="flex items-center justify-between">
+ <div className="grid gap-3 pb-24" data-testid="catalogue">
+ <div>
  <h2 className="serif text-3xl">Every role</h2>
- <button className="tap underline" onClick={onClose}>Close</button>
- </div>
  <p className="mt-2 text-sm">The full catalogue of all 26 roles, the same in every game. It does not say which roles were dealt.</p>
+ </div>
  {groups.map((group) => (
  <section key={group.team} className={`panel ${factionClass(group.team)}`}>
  <div className="sect" data-testid={`catalogue-${group.team}`}><Symbol team={group.team} size={44} /><h3>{group.team}</h3></div>
  {group.roles.map((role) => <RoleCard key={role.id} role={role} />)}
  </section>
  ))}
- </div>
  </div>
  );
 }

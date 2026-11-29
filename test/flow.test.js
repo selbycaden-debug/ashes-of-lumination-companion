@@ -215,13 +215,20 @@ async function playTable(port, count) {
     players.push(joined.data);
   }
   const overflow = await call(port, `/api/games/${code}/join`, { body: { name: "P" + String(count).padStart(2, "0") } });
-  assert.equal(overflow.status, 400);
+  assert.equal(overflow.status, 200, overflow.data.error || "");
+  assert.equal(overflow.data.rejoined, true);
+  assert.equal(overflow.data.token, players[count - 1].token);
+  if (count === 20) {
+    const extra = await call(port, `/api/games/${code}/join`, { body: { name: "Extra" } });
+    assert.equal(extra.status, 400);
+  }
 
   const gm = (body) => call(port, "/api/action", { token: gmToken, body });
   if (count >= 3) {
     const moved = await gm({ type: "reorder", name: "P" + String(count).padStart(2, "0"), dir: "up" });
     assert.equal(moved.status, 200, moved.data.error || "");
     const names = moved.data.state.seats.map((seat) => seat.name);
+    assert.equal(names.length, count);
     assert.equal(names[count - 2], "P" + String(count).padStart(2, "0"));
   }
 
