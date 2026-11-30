@@ -17,9 +17,9 @@ export function phaseBackground(phase) {
   return "var(--bg-ash-fall)";
 }
 
-export function Stage({ children, faction = "", phase = "ashFall", gm = false }) {
+export function Stage({ children, faction = "", phase = "ashFall", gm = false, theme = "dark" }) {
   return (
-    <main className={`stage ${faction} ${gm ? "gm-root" : ""}`} style={{ "--bgimg": phaseBackground(gm ? "dawnAccord" : phase) }}>
+    <main className={`stage ${faction} ${gm ? "gm-root" : ""} ${theme === "light" ? "theme-light" : ""}`} style={{ "--bgimg": phaseBackground(gm ? "dawnAccord" : phase) }}>
       <div className="smoke" aria-hidden="true" />
       <div className="embers" aria-hidden="true" />
       <div className="z">{children}</div>

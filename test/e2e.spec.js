@@ -7,6 +7,11 @@ function rowByRole(page, text) {
   return page.getByTestId("player-row").filter({ has: page.locator(".rl", { hasText: text }) });
 }
 
+async function showRole(page) {
+  const hold = page.getByTestId("hold-role");
+  if (await hold.count()) await hold.dispatchEvent("pointerdown");
+}
+
 async function submitForms(page, ids) {
   for (const id of ids) {
     const form = page.getByTestId(id);
@@ -67,6 +72,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await gm.getByTestId("open-rulebook").click();
   await expect(gm.getByTestId("rulebook-dealt")).toContainText("This deal:");
   await gm.getByTestId("rulebook").getByRole("button", { name: "Close" }).click();
+  await showRole(players[0]);
   await expect(players[0].getByTestId("role-name")).toBeVisible();
   await gm.getByTestId("advance").click();
   await expect(gm.getByRole("heading", { name: /Ash Fall/ })).toBeVisible();
@@ -103,7 +109,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   expect(nightShot).toBe(true);
   await expect.poll(async () => {
     for (const page of players) {
-      if (await page.getByText("Action submitted").count()) return true;
+      if (await page.getByText(/Locked in:|Action submitted/).count()) return true;
     }
     return false;
   }).toBeTruthy();
@@ -363,7 +369,69 @@ test("an Unaligned role card uses the violet glass frame", async ({ browser, req
   await context.addInitScript((token) => localStorage.setItem("aol-seat-token", token), tokens[unaligned.name]);
   const page = await context.newPage();
   await page.goto("/");
+  await showRole(page);
   await expect(page.getByTestId("role-chip")).toHaveText("Unaligned");
   await expect(page.getByTestId("role-frame").locator(".arch")).toHaveClass(/f-unaligned/);
   await page.screenshot({ path: "/opt/cursor/artifacts/role-card-unaligned.png" });
+});
+
+test("QR join, phone themes, night lock, vote progress, and GM history", async ({ browser }) => {
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await gm.getByTestId("gm-name").fill("Caden");
+  await gm.getByTestId("create-game").click();
+  await expect(gm.getByTestId("join-qr")).toHaveAttribute("src", /^data:image\/png/);
+  await gm.screenshot({ path: "/opt/cursor/artifacts/gm-lobby-qr.png" });
+  const code = (await gm.getByTestId("room-code").innerText()).trim();
+
+  const players = [];
+  for (const name of NAMES) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(`/?room=${code}`);
+    await page.getByTestId("join-name").fill(name);
+    await page.getByTestId("join-submit").click();
+    players.push(page);
+  }
+  await gm.getByTestId("deal").click();
+  await expect(players[0].getByTestId("phone-rule")).toContainText("Never show your phone");
+  await players[0].screenshot({ path: "/opt/cursor/artifacts/player-phone-dark.png" });
+  await showRole(players[0]);
+  await players[0].screenshot({ path: "/opt/cursor/artifacts/player-phone-dark-role.png" });
+  await players[0].getByTestId("theme-toggle").click();
+  await expect(players[0].locator("main")).toHaveClass(/theme-light/);
+  await players[0].screenshot({ path: "/opt/cursor/artifacts/player-phone-light.png" });
+
+  await gm.getByTestId("advance").click();
+  let actor = players[0];
+  for (const page of players) {
+    await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (await page.locator("[data-testid^='form-']").count()) {
+      actor = page;
+      break;
+    }
+  }
+  const forms = actor.locator("[data-testid^='form-']");
+  const ids = [];
+  for (let i = 0; i < await forms.count(); i++) ids.push(await forms.nth(i).getAttribute("data-testid"));
+  await submitForms(actor, ids.filter((id) => id !== "form-statement"));
+  await expect(actor.getByTestId("locked-in").first()).toBeVisible();
+  await actor.screenshot({ path: "/opt/cursor/artifacts/night-locked.png" });
+
+  await gm.getByTestId("advance").click();
+  await gm.getByTestId("advance").click();
+  await players[1].getByRole("button", { name: "Act", exact: true }).click();
+  await submitForms(players[1], ["form-vote"]);
+  await expect(gm.getByTestId("vote-progress")).toContainText("1 of");
+  await expect(players[0].getByTestId("vote-waiting")).toContainText("Waiting on others");
+  await expect(players[0].getByTestId("vote-waiting")).not.toContainText("voted for");
+  await gm.screenshot({ path: "/opt/cursor/artifacts/vote-progress.png" });
+
+  await gm.getByTestId("end-game").click();
+  await gm.getByTestId("end-side").selectOption("lumen");
+  await gm.getByTestId("end-confirm").check();
+  await gm.getByTestId("end-submit").click();
+  await expect(gm.getByTestId("game-history")).toContainText("lumen");
+  await gm.screenshot({ path: "/opt/cursor/artifacts/gm-history.png" });
 });

@@ -27,6 +27,7 @@ import {
   addLog,
   rulebookFor,
   countTeams,
+  deathsUntilRecharge,
   setupStartInfo,
   suggestSoulboundPair,
   soulboundRequired,
@@ -351,8 +352,16 @@ function submit(state, action) {
   }
   if (script.action === "night") script.action = action.ability;
   if (script.action === "syndShield" && player.syndShieldArmed) throw new Error("Action submitted.");
-  if (actionLocked(state, player, script.action)) throw new Error("Action submitted.");
-  return applyScriptAction(state, script);
+  let working = state;
+  if (state.phase === "ashFall" && script.action !== "syndShield") {
+    working = {
+      ...state,
+      actions: (state.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "ashFall" && !/shield/i.test(item.label || ""))),
+    };
+  } else if (actionLocked(state, player, script.action)) {
+    throw new Error("Action submitted.");
+  }
+  return applyScriptAction(working, script);
 }
 
 function beginGame(state) {
@@ -428,7 +437,8 @@ function menuFor(state, player) {
         targets.push({ id: person.id, name: person.name });
       }
       const two = key === "parallax" || key === "swap";
-      items.push(lockedItem({
+      const choice = nightChoice(state, player, key);
+      items.push({
         id: key,
         ability: key,
         kind: two ? "targets2" : "target",
@@ -436,7 +446,8 @@ function menuFor(state, player) {
         allowSkip,
         targets,
         pairs: two ? group.filter((m) => m.target && m.target2).slice(0, 40).map((m) => ({ target: m.target, target2: m.target2 })) : undefined,
-      }, actionLocked(state, player, key), "Action submitted"));
+        lockedIn: choice,
+      });
     }
     if (player.syndShield) {
       items.push(player.syndShieldArmed
@@ -587,6 +598,7 @@ export function viewFor(state, viewer, extras) {
     ),
     soulboundRequired: Boolean(state.dealt && soulboundRequired(state)),
     soulboundPlaced: Boolean(state.dealt && hasSoulboundPair(state)),
+    voteProgress: voteProgress(state),
   };
   if (viewer.kind === "gm") {
     const cut = state.dealt ? cutoffInfo(state) : null;
@@ -636,6 +648,7 @@ export function viewFor(state, viewer, extras) {
         holdsKill: state.successorId === p.id || (p.roleId === "the-ashen-tyrant" && !state.tyrantHasDied),
         echoCopy: state.echoCopyRoleId && p.roleId === "the-echo-thief" ? roleOf(state.echoCopyRoleId).name : "",
         charges: p.charges,
+        abilityUse: abilityUse(state, p),
         gmNotes: p.gmNotes || "",
         gmMire: Boolean(p.gmMire),
         inbox: state.results.filter((r) => r.playerId === p.id).map((r) => ({ text: r.text })),
@@ -677,6 +690,7 @@ export function viewFor(state, viewer, extras) {
       win: facing.win,
       paradoxForm: facing.form,
       charges: role.charged ? self.charges : null,
+      abilityUse: abilityUse(state, self),
       summary: role.ability,
       inbox: scrubMindInbox(state, self),
       notes: self.notes || "",
@@ -1255,6 +1269,66 @@ function playerPublicLog(notices) {
     text.startsWith("The shot") ||
     / has died\.$/.test(text)
   ).map((text, i) => ({ id: "pub" + i, text }));
+}
+
+function nightChoice(state, player, kind) {
+  const act = phaseActions(state, player).find((item) => {
+    if (kind === "inheritedKill") return item.label.includes("Inherited");
+    if (kind === "kill") return /kill/i.test(item.label) && !item.label.includes("Inherited") && !item.label.includes("Red Scar");
+    if (kind === "poison") return item.label.includes("Mirebane") || item.label.includes("poison");
+    if (kind === "shield") return item.label.includes("shield");
+    if (kind === "check") return /check|Warden|Eye|Failsafe|Silent Hand|Foresight/i.test(item.label);
+    if (kind === "parallax") return item.label.includes("Parallax");
+    if (kind === "swap") return item.label.includes("swap") || item.label.includes("Catalyst");
+    return false;
+  });
+  if (!act) return "";
+  if (act.skip) return "Skip";
+  const names = (act.targets || []).map((id) => personName(state, id)).filter(Boolean);
+  return names.join(" and ") || "your action";
+}
+
+function abilityUse(state, player) {
+  if (!player?.roleId) return { text: "unlimited", ready: true };
+  const role = roleOf(player.roleId);
+  const copied = player.roleId === "the-echo-thief" && state.echoCopyRoleId ? roleOf(state.echoCopyRoleId) : null;
+  const charged = Boolean(role.charged || copied?.charged);
+  if (!charged) return { text: "unlimited", ready: true };
+  if ((player.charges || 0) > 0) return { text: player.charges + " use left", ready: true, uses: player.charges };
+  const until = deathsUntilRecharge(state, player);
+  if (until == null) return { text: "unlimited", ready: true };
+  if (until === 0) return { text: "ready again", ready: true, uses: 0 };
+  return { text: "ready again after " + until + " more deaths", ready: false, uses: 0, deathsLeft: until };
+}
+
+function voteProgress(state) {
+  if (state.phase !== "dawnAccord") return null;
+  const eligible = state.players.filter((player) => player.alive || player.finalVoteAvailable);
+  const voted = eligible.filter((player) => {
+    const choice = (state.votes || {})[player.id];
+    return choice && choice !== "SAVE";
+  });
+  return { voted: voted.length, eligible: eligible.length };
+}
+
+export function finishedRecord(engine, meta) {
+  if (!engine?.winner) return null;
+  return {
+    id: meta.id,
+    code: meta.code,
+    endedAt: meta.endedAt,
+    winner: engine.winner,
+    players: (engine.players || []).map((player) => ({
+      name: player.name,
+      roleId: player.roleId,
+      roleName: roleOf(player.roleId).name,
+      alignment: player.team,
+      alive: player.alive,
+    })),
+    deaths: (engine.obituary || []).map((row) => ({ name: row.name, when: row.when, how: row.how, round: row.round })),
+    votes: (engine.chronicle || []).flatMap((segment) => (segment.lines || []).filter((line) => / voted /.test(line))),
+    gmActions: (engine.gmPlainLog || []).map((entry) => entry.text),
+  };
 }
 
 function nightProgress(state) {

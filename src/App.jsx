@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
 import { Arch, Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
 
 const TOKEN_KEY = "aol-seat-token";
 const SAVED_KEY = "aol-saved-seat";
+const THEME_KEY = "aol-player-theme";
+const PHONE_RULE = "Never show your phone to other players.";
 const ASSET_VERSION = "3";
 
 function readSaved() {
@@ -166,6 +169,11 @@ function useSeat(token) {
 export default function App() {
  const params = new URLSearchParams(location.search);
  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
+ const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark");
+ function chooseTheme(next) {
+ localStorage.setItem(THEME_KEY, next);
+ setTheme(next);
+ }
  const seat = useSeat(token);
 
  function remember(next, meta) {
@@ -207,11 +215,11 @@ export default function App() {
  const shared = !viewing || viewing.phase === "dawnAccord" || !viewing.dealt;
  const faction = shared ? "" : factionClass(viewing.you?.alignment, viewing.you?.alive === false);
  return (
- <Stage faction={faction} phase={seat.state.phase} gm={seat.state.kind === "gm"}>
+ <Stage faction={faction} phase={seat.state.phase} gm={seat.state.kind === "gm"} theme={seat.state.kind === "player" ? theme : "dark"}>
  {seat.state.kind === "gm" ? (
  <GmScreen state={seat.state} act={seat.act} error={seat.error} connected={seat.connected} onLeave={leave} />
  ) : (
- <PlayerScreen state={seat.state} act={seat.act} error={seat.error} connected={seat.connected} onLeave={leave} />
+ <PlayerScreen state={seat.state} act={seat.act} error={seat.error} connected={seat.connected} onLeave={leave} theme={theme} onTheme={chooseTheme} />
  )}
  </Stage>
  );
@@ -287,6 +295,7 @@ function Gate({ presetCode, onToken }) {
  <Arch preset="lobby" faction="f-lumen" src="/theme/bg/card-back.webp" testId="lobby-card" alt="" />
  </div>
  <p className="sc muted" style={{ textAlign: "center" }}>The light is going out. Take your seat.</p>
+ <p className="table-rule" data-testid="phone-rule">{PHONE_RULE}</p>
  <div className="mt-6 grid gap-4">
  <form className="panel grid gap-3 p-4" onSubmit={createGame}>
  <h2 className="serif text-2xl">Host the table</h2>
@@ -337,7 +346,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <header className="mb-4 flex items-end justify-between gap-3">
  <div>
  <p className="text-xs uppercase tracking-[0.22em]">GM</p>
- <h1 className="serif text-4xl">Round {state.round || "—"} · {labelPhase(state)}</h1>
+ <h1 className="serif text-4xl">Round {state.round || "—"} · <PhaseTitle state={state} /></h1>
  </div>
  <div className="flex gap-3">
  <RulebookButton state={state} />
@@ -345,14 +354,21 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  </div>
  </header>
  {state.phase === "ended" && state.recap ? (
+ <>
  <Recap recap={state.recap} gm />
+ <GameHistory rows={state.history} />
+ </>
  ) : (
  <>
- {!state.dealt && tab !== "roles" && <Lobby state={state} act={act} link={link} />}
+ {!state.dealt && tab !== "roles" && tab !== "history" && <Lobby state={state} act={act} link={link} />}
  {!state.dealt && (
+ <div className="flex gap-3 px-4">
  <button type="button" data-testid="gm-roles" className="bare" onClick={() => setTab(tab === "roles" ? "table" : "roles")}>{tab === "roles" ? "Back to the table" : "All roles"}</button>
+ <button type="button" data-testid="gm-history" className="bare" onClick={() => setTab(tab === "history" ? "table" : "history")}>{tab === "history" ? "Back to the table" : "Past games"}</button>
+ </div>
  )}
  {!state.dealt && tab === "roles" && <Catalogue roles={state.catalogue} />}
+ {!state.dealt && tab === "history" && <GameHistory rows={state.history} />}
  {state.dealt && (
  <>
  <PhaseClock state={state} act={act} />
@@ -375,13 +391,14 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <TabBar
  tab={tab}
  onChange={setTab}
- tabs={[{ id: "table", label: "Table" }, { id: "chat", label: "Chat" }, { id: "log", label: "Log" }, { id: "voting", label: "Vote" }, { id: "roles", label: "Roles", testid: "gm-roles" }]}
+ tabs={[{ id: "table", label: "Table" }, { id: "chat", label: "Chat" }, { id: "log", label: "Log" }, { id: "voting", label: "Vote" }, { id: "roles", label: "Roles", testid: "gm-roles" }, { id: "history", label: "History", testid: "gm-history" }]}
  />
  {tab === "roles" && <Catalogue roles={state.catalogue} />}
  {tab === "table" && <GmTable state={state} act={act} />}
  {tab === "chat" && <GmChat state={state} act={act} />}
  {tab === "log" && <GmLog state={state} />}
  {tab === "voting" && <Voting state={state} act={act} />}
+ {tab === "history" && <GameHistory rows={state.history} />}
  </div>
  <aside className="gm-side">
  <section className="panel">
@@ -410,6 +427,7 @@ function Lobby({ state, act, link }) {
  <p className="text-xs uppercase tracking-[0.2em]">Room</p>
  <p className="serif text-5xl tracking-[0.18em]" data-testid="room-code">{state.code}</p>
  <p className="mt-2 break-all text-sm">{link}</p>
+ <JoinQr link={link} />
  </section>
  <section className="panel p-4">
  <h2 className="serif text-2xl">Seats</h2>
@@ -695,6 +713,9 @@ function PhaseBar({ state, act }) {
  {state.phase === "ashFall" && state.nightProgress && (
  <p className="text-sm" data-testid="night-progress">{state.nightProgress.received} of {state.nightProgress.expected} actions in</p>
  )}
+ {state.voteProgress && (
+ <p className="vote-progress" data-testid="vote-progress">{state.voteProgress.voted} of {state.voteProgress.eligible} voted</p>
+ )}
  {state.suggestedWinner && state.phase !== "ended" && (
  <p className="text-sm" data-testid="win-suggestion">{labelSide(state.suggestedWinner)} win condition met. The game stays open until you end it.</p>
  )}
@@ -727,6 +748,7 @@ function GmTable({ state, act }) {
  <div>
  <h3 className="nm"><SeatDot presence={state.presence} name={player.name} />{player.name} <Symbol team={player.alignment} size={18} /> {!player.alive && <span className="chip dead">dead</span>}</h3>
  <p className="rl">{player.roleName || "Undealt"} · {player.alignment}</p>
+ <p className="use" data-testid="ability-use">{player.abilityUse?.text || "unlimited"}</p>
  {state.roleEdit && (
  <label className="mt-2 grid gap-1 text-xs">
  Change role
@@ -971,7 +993,7 @@ function GmLog({ state }) {
  );
 }
 
-function PlayerScreen({ state, act, error, connected, onLeave }) {
+function PlayerScreen({ state, act, error, connected, onLeave, theme, onTheme }) {
  const [tab, setTab] = useState("role");
  const you = state.you;
  const tabs = [
@@ -988,13 +1010,18 @@ function PlayerScreen({ state, act, error, connected, onLeave }) {
  <header className="mb-4 flex items-end justify-between">
  <div>
  <p className="text-xs uppercase tracking-[0.22em]">{you.name}</p>
- <h1 className="serif text-4xl">{labelPhase(state)}</h1>
+ <h1 className="serif text-4xl"><PhaseTitle state={state} /></h1>
  </div>
  <div className="flex gap-3">
+ <button type="button" data-testid="theme-toggle" className="bare" onClick={() => onTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "Dark" : "Light"}</button>
  <RulebookButton state={state} />
  <button className="bare" onClick={onLeave}>Leave</button>
  </div>
  </header>
+ <p className="table-rule" data-testid="phone-rule">{PHONE_RULE}</p>
+ {state.voteProgress && state.voteProgress.voted < state.voteProgress.eligible && (
+ <p className="vote-progress" data-testid="vote-waiting">Waiting on others. {state.voteProgress.voted} of {state.voteProgress.eligible} votes are in.</p>
+ )}
  {state.phase === "ended" && state.recap ? <Recap recap={state.recap} /> : (
  <>
  {state.dealt && <PhaseClock state={state} />}
@@ -1039,6 +1066,7 @@ function RoleHome({ state }) {
  <article>
  {you.roleId ? (
  <div>
+ <HoldRole>
  <RoleHero
  roleId={you.roleId}
  roleName={you.roleName}
@@ -1048,9 +1076,10 @@ function RoleHome({ state }) {
  portraitSrc={portraitChoice(you.roleId, !you.alive, you.paradoxForm).src}
  portraitFallback={portraitChoice(you.roleId, !you.alive, you.paradoxForm).fallback}
  />
+ </HoldRole>
  <div className="stats">
  <div className="stat"><small>Phase</small><b>{state.phaseLabel}</b></div>
- <div className="stat"><small>Uses</small><b>{you.charges == null ? "—" : you.charges}</b></div>
+ <div className="stat"><small>Uses</small><b data-testid="ability-use">{you.abilityUse?.text || "unlimited"}</b></div>
  <div className="stat"><small>Living</small><b>{state.seats.filter((seat) => seat.alive).length} / {state.seats.length}</b></div>
  </div>
  </div>
@@ -1213,6 +1242,7 @@ function ActionCard({ item, act, art, portraitRoleId }) {
  </div>
  </div>
  ) : <p className="text-sm">{item.label}</p>}
+ {item.lockedIn && <p data-testid="locked-in">Locked in: {item.lockedIn}</p>}
  {item.targets && (
  <select data-testid="action-target" className="tap rounded-xl border px-3" value={targetId} onChange={(e) => { setTargetId(e.target.value); if (e.target.value === targetId2) setTargetId2(""); }} required>
  <option value="">Choose</option>
@@ -1387,6 +1417,97 @@ function Rulebook({ state, onClose }) {
  </section>
  </div>
  </div>
+ );
+}
+
+function JoinQr({ link }) {
+ const [src, setSrc] = useState("");
+ useEffect(() => {
+ let stop = false;
+ QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1a120e", light: "#ede2d1" } })
+ .then((url) => { if (!stop) setSrc(url); })
+ .catch(() => { if (!stop) setSrc(""); });
+ return () => { stop = true; };
+ }, [link]);
+ if (!src) return null;
+ return <img className="join-qr" data-testid="join-qr" src={src} alt="QR code for the join link" />;
+}
+
+function HoldRole({ children }) {
+ const [open, setOpen] = useState(false);
+ return (
+ <div
+ className={`hold-role ${open ? "open" : ""}`}
+ onPointerDown={() => setOpen(true)}
+ onPointerUp={() => setOpen(false)}
+ onPointerLeave={() => setOpen(false)}
+ onPointerCancel={() => setOpen(false)}
+ >
+ <div className="hold-role-body">{children}</div>
+ <p className="hold-role-cover" data-testid="hold-role">Hold to see your role</p>
+ </div>
+ );
+}
+
+function GameHistory({ rows }) {
+ const list = rows || [];
+ return (
+ <section className="panel" data-testid="game-history">
+ <h2 className="serif text-2xl">Past games</h2>
+ {list.length === 0 && <p className="mt-2 text-sm">No finished game is stored yet.</p>}
+ {list.map((game) => (
+ <article key={game.id} className="mt-4">
+ <h3 className="serif text-xl">{game.code} · {game.winner}</h3>
+ <p className="text-sm">{game.endedAt}</p>
+ <ul className="mt-2 text-sm">
+ {(game.players || []).map((player) => <li key={player.name}>{player.name} — {player.roleName} — {player.alignment}{player.alive ? "" : " — dead"}</li>)}
+ </ul>
+ {(game.deaths || []).length > 0 && <p className="mt-2 text-sm">Deaths: {game.deaths.map((death) => death.name + " on " + death.when + " by " + death.how).join("; ")}</p>}
+ {(game.votes || []).length > 0 && <p className="mt-2 text-sm">Votes: {game.votes.join(" ")}</p>}
+ {(game.gmActions || []).length > 0 && <p className="mt-2 text-sm">GM actions: {game.gmActions.join(" ")}</p>}
+ </article>
+ ))}
+ </section>
+ );
+}
+
+const PHASE_HELP = {
+ ashFall: {
+ generic: false,
+ text: "Begin Ash Fall (first night if still in setup). Apply actions for this Ash Fall. Players who have no action may be omitted. Resolve the night.",
+ },
+ lumination: {
+ generic: false,
+ text: "Apply daytime actions. Resolve the day and move to the Dawn Accord.",
+ },
+ dawnAccord: {
+ generic: false,
+ text: "Each living player makes one nomination. The top 3 nominees go on the ballot. If several players tie for the last seat, they all go on. No execution is added only if fewer than 3 unique living players were nominated. Most votes wins. A tie means no execution.",
+ },
+ setup: {
+ generic: true,
+ text: "Roles have been dealt. The Ashen Tyrant is in the game. The first Ash Fall has not started.",
+ },
+ ended: {
+ generic: true,
+ text: "The GM has ended the game.",
+ },
+};
+
+function PhaseTitle({ state }) {
+ const [open, setOpen] = useState(false);
+ const help = PHASE_HELP[state.phase] || { generic: true, text: "This phase is underway." };
+ return (
+ <span className="phase-wrap">
+ <button type="button" className="phase-name" data-testid="phase-help" onClick={() => setOpen((value) => !value)}>{labelPhase(state)}</button>
+ {open && (
+ <span className="phase-pop" data-testid="phase-popover" role="dialog">
+ <p>{help.text}</p>
+ {help.generic && <p data-testid="phase-generic">No fuller phase text is in the rule notes, so this line stays general.</p>}
+ <p>{PHONE_RULE}</p>
+ </span>
+ )}
+ </span>
  );
 }
 

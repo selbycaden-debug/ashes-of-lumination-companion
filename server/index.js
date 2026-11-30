@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import { freshTable, reduce, viewFor } from "./table.mjs";
+import { finishedRecord, freshTable, reduce, viewFor } from "./table.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -13,15 +13,16 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 function load() {
   try {
-    return JSON.parse(fs.readFileSync(DATA, "utf8"));
+    const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
+    return { games: data.games || {}, history: data.history || [] };
   } catch {
-    return { games: {} };
+    return { games: {}, history: [] };
   }
 }
 
 function save(db) {
   fs.mkdirSync(path.dirname(DATA), { recursive: true });
-  const copy = { games: {} };
+  const copy = { games: {}, history: db.history || [] };
   for (const [code, game] of Object.entries(db.games)) {
     copy.games[code] = {
       code: game.code,
@@ -115,7 +116,10 @@ export function start(port = 0) {
 
   function present(game, viewer) {
     const view = viewFor(game.engine, viewer, { code: game.code, chats: game.chats || [], statements: game.statements || [] });
-    if (viewer.kind === "gm") view.presence = presenceFor(game);
+    if (viewer.kind === "gm") {
+      view.presence = presenceFor(game);
+      view.history = (db.history || []).filter((row) => row.gmToken === game.gmToken).map(({ gmToken, ...rest }) => rest);
+    }
     return view;
   }
 
@@ -178,6 +182,17 @@ export function start(port = 0) {
     }
     const phaseBefore = game.engine.phase;
     game.engine = reduce(game.engine, action);
+    if (action.type === "end-game" && game.engine.winner) {
+      const record = finishedRecord(game.engine, {
+        id: game.code + "-" + Date.now(),
+        code: game.code,
+        endedAt: new Date().toISOString(),
+      });
+      if (record) {
+        db.history = db.history || [];
+        db.history.push({ ...record, gmToken: game.gmToken });
+      }
+    }
     if (action.type === "deal") {
       for (const chat of game.chats || []) {
         if (game.engine.players.some((p) => p.id === chat.playerId)) continue;
