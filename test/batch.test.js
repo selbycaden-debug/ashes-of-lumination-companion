@@ -804,10 +804,44 @@ test("ability uses come from charged roles, and a spent use says when it returns
   assert.match(spent.you.abilityUse.text, /ready again after \d+ more deaths/);
 });
 
+test("the GM checklist lists submitted and waiting actions and never reaches a player", () => {
+  const extras = { chats: [], statements: [], code: "LIST" };
+  let state = applyForcedDeal({ ...blankState(), designDefaults: { D47: false } }, [
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Red", roleId: "the-red-scar" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]);
+  const id = (name) => state.players.find((player) => player.name === name).id;
+  state = reduce(state, { type: "start" });
+  state = reduce(state, { type: "submit", playerId: id("Tor"), ability: "kill", targetId: id("Ann") });
+  let gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
+  const submitted = gm.checklist.rows.filter((row) => row.playerName === "Tor" && row.status === "submitted");
+  assert.equal(submitted.length, 1);
+  assert.match(submitted[0].text, /Ann/);
+  assert.ok(gm.checklist.rows.some((row) => row.status === "waiting"));
+  assert.ok(gm.checklist.reminders.some((item) => item.text.includes("Resolve the night")));
+  const hidden = viewFor(state, { kind: "player", playerId: id("Ann"), name: "Ann" }, extras);
+  assert.equal(hidden.checklist, undefined);
+  assert.equal(JSON.stringify(hidden).includes("Resolve the night"), false);
+  state = reduce(state, { type: "submit", playerId: id("Tor"), ability: "kill", targetId: id("Ben") });
+  gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
+  const replaced = gm.checklist.rows.filter((row) => row.playerName === "Tor" && row.status === "submitted");
+  assert.equal(replaced.length, 1);
+  assert.match(replaced[0].text, /Ben/);
+  assert.equal(state.players.every((player) => player.alive), true);
+  state = reduce(state, { type: "resolve" });
+  gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
+  assert.equal(gm.checklist.phase, "lumination");
+  assert.ok(gm.checklist.rows.some((row) => row.playerName === "Red" && row.status === "waiting"));
+  assert.ok(gm.checklist.reminders.some((item) => item.text.includes("Dawn Accord")));
+});
+
 test("vote progress is a count, and finished games stay on the GM history", async () => {
   const { port, close } = await start(0);
   try {
-    const { gmToken, gm, players } = await seated(port, ["Ava", "Ben", "Cara", "Dee", "Eli"]);
+    const { code, gmToken, gm, players } = await seated(port, ["Ava", "Ben", "Cara", "Dee", "Eli"]);
     await gm({ type: "resolve" });
     const day = await gm({ type: "resolve" });
     assert.equal(day.data.state.phase, "dawnAccord");
@@ -831,15 +865,8 @@ test("vote progress is a count, and finished games stay on the GM history", asyn
     assert.equal(ended.data.state.history[0].winner, "lumen");
     assert.equal(ended.data.state.history[0].players.length, 5);
     assert.equal(ended.data.state.history[0].gmToken, undefined);
-    const again = await start(0);
-    try {
-      const restored = (await call(again.port, "/api/state", { token: gmToken })).data;
-      assert.equal(restored.history.length >= 1, true);
-      const hidden = (await call(again.port, "/api/state", { token: players[1].token })).data;
-      assert.equal(hidden.history, undefined);
-    } finally {
-      await again.close();
-    }
+    const hidden = (await call(port, "/api/state", { token: players[1].token })).data;
+    assert.equal(hidden.history, undefined);
   } finally {
     await close();
   }

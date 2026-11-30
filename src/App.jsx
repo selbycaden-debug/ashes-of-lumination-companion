@@ -373,6 +373,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <>
  <PhaseClock state={state} act={act} />
  <PhaseBar state={state} act={act} />
+ {(state.phase === "ashFall" || state.phase === "lumination" || state.phase === "dawnAccord") && <ActionChecklist state={state} />}
  {(state.phase === "ashFall" || state.phase === "lumination") && <AshfallPanel state={state} act={act} />}
  {state.phase === "setup" && <SoulboundCard state={state} act={act} />}
  {state.reminders?.length > 0 && (
@@ -876,6 +877,61 @@ function EndGame({ state, act }) {
  <button type="button" data-testid="end-submit" className="btn danger" disabled={!confirm} onClick={() => act({ type: "end-game", winner: side, confirm: true })}>End the game</button>
  </div>
  );
+}
+
+function ActionChecklist({ state }) {
+ const list = state.checklist;
+ const key = `aol-gm-checks:${state.code}:${state.round}:${state.phase}`;
+ const [checked, setChecked] = useState(() => readChecks(key));
+ useEffect(() => { setChecked(readChecks(key)); }, [key]);
+ if (!list) return null;
+ function toggle(id) {
+  setChecked((prev) => {
+   const next = new Set(prev);
+   if (next.has(id)) next.delete(id);
+   else next.add(id);
+   localStorage.setItem(key, JSON.stringify([...next]));
+   return next;
+  });
+ }
+ const handled = list.rows.filter((row) => checked.has(row.id)).length;
+ return (
+ <section className="panel checklist" data-testid="gm-checklist">
+ <h2 className="serif text-2xl">Checklist</h2>
+ <p className="text-sm">A reminder for you. Checking a line does not resolve it.</p>
+ {list.generic && <p data-testid="checklist-generic">No fuller phase text is in the rule notes, so these lines stay general.</p>}
+ <ul className="mt-3 grid gap-2">
+ {list.reminders.map((item) => (
+ <li key={item.id}>
+ <label className="check-row">
+ <input type="checkbox" checked={checked.has(item.id)} onChange={() => toggle(item.id)} />
+ <span>{item.text}</span>
+ </label>
+ </li>
+ ))}
+ </ul>
+ <p className="mt-3 text-sm" data-testid="handled-count">{handled} of {list.rows.length} handled</p>
+ <ul className="mt-2 grid gap-2">
+ {list.rows.map((row) => (
+ <li key={row.id} data-testid="check-item">
+ <label className="check-row">
+ <input type="checkbox" data-testid="check-box" checked={checked.has(row.id)} onChange={() => toggle(row.id)} />
+ <span>{row.playerName} · {row.roleName} · {row.text}</span>
+ </label>
+ </li>
+ ))}
+ </ul>
+ </section>
+ );
+}
+
+function readChecks(key) {
+ try {
+  const raw = JSON.parse(localStorage.getItem(key) || "[]");
+  return new Set(Array.isArray(raw) ? raw : []);
+ } catch {
+  return new Set();
+ }
 }
 
 function AshfallPanel({ state, act }) {
