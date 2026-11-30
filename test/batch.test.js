@@ -64,18 +64,21 @@ test("a night action locks, the summary stays unapplied, and a void stops the ki
       const target = item.targets.find((person) => person.id !== view.data.you.id) || item.targets[0];
       const sent = await call(port, "/api/action", { token: player.token, body: { type: "submit", ability: "kill", targetId: target.id } });
       assert.equal(sent.status, 200, sent.data.error || "");
+      const other = item.targets.find((person) => person.id !== target.id) || target;
+      const second = await call(port, "/api/action", { token: player.token, body: { type: "submit", ability: "kill", targetId: other.id } });
+      assert.equal(second.status, 200, second.data.error || "");
       const locked = await call(port, "/api/state", { token: player.token });
-      assert.ok(locked.data.menu.some((entry) => entry.text === "Action submitted"));
-      const second = await call(port, "/api/action", { token: player.token, body: { type: "submit", ability: "kill", targetId: target.id } });
-      assert.equal(second.status, 400);
-      assert.match(second.data.error, /Action submitted/);
-      actor = { name: player.name, target: target.name };
+      const kill = locked.data.menu.find((entry) => entry.ability === "kill");
+      assert.match(kill.lockedIn, new RegExp(other.name));
+      actor = { name: player.name, target: other.name };
       break;
     }
     assert.ok(actor);
     const preview = await call(port, "/api/state", { token: gmToken });
     assert.match(preview.data.ashfallSummary.headline, /Nothing here has been applied/);
-    assert.ok(preview.data.ashfallSummary.lines.some((line) => line.text.includes(actor.name) && line.text.includes("night kill")));
+    const kills = preview.data.ashfallSummary.lines.filter((line) => line.text.includes(actor.name) && line.text.includes("night kill"));
+    assert.equal(kills.length, 1);
+    assert.ok(kills[0].text.includes(actor.target));
     assert.ok(preview.data.intentLog.some((line) => line.includes(actor.name)));
     assert.equal(preview.data.logArchive.length, 0);
     assert.ok(preview.data.players.every((p) => p.alive));
@@ -776,4 +779,68 @@ test("the GM can reassign or swap roles until the first Ash Fall", () => {
   assert.equal(wide.players.find((player) => player.name === "P4").team, "Lumen");
   assert.match(wide.roleWarning, /exactly 4 Ashen/);
   assert.equal(wide.players.filter((player) => player.team === "Ashen").length, 3);
+});
+
+test("ability uses come from charged roles, and a spent use says when it returns", () => {
+  let state = applyForcedDeal({ ...blankState(), designDefaults: { D47: false } }, [
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Red", roleId: "the-red-scar" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+    { name: "Cara", roleId: "the-foresight-elder" },
+  ]);
+  const extras = { chats: [], statements: [], code: "USE" };
+  const id = (name) => state.players.find((player) => player.name === name).id;
+  const tor = viewFor(state, { kind: "player", playerId: id("Tor"), name: "Tor" }, extras);
+  const red = viewFor(state, { kind: "player", playerId: id("Red"), name: "Red" }, extras);
+  assert.equal(tor.you.abilityUse.text, "unlimited");
+  assert.equal(red.you.abilityUse.text, "1 use left");
+  const gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
+  assert.equal(gm.players.find((player) => player.name === "Red").abilityUse.text, "1 use left");
+  state = reduce(state, { type: "start" });
+  state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "submit", playerId: id("Red"), ability: "dayKill", targetId: id("Ann") });
+  const spent = viewFor(state, { kind: "player", playerId: id("Red"), name: "Red" }, extras);
+  assert.match(spent.you.abilityUse.text, /ready again after \d+ more deaths/);
+});
+
+test("vote progress is a count, and finished games stay on the GM history", async () => {
+  const { port, close } = await start(0);
+  try {
+    const { gmToken, gm, players } = await seated(port, ["Ava", "Ben", "Cara", "Dee", "Eli"]);
+    await gm({ type: "resolve" });
+    const day = await gm({ type: "resolve" });
+    assert.equal(day.data.state.phase, "dawnAccord");
+    assert.equal(day.data.state.voteProgress.voted, 0);
+    assert.equal(day.data.state.voteProgress.eligible, 5);
+    const voter = players[0];
+    const menu = (await call(port, "/api/state", { token: voter.token })).data.menu.find((item) => item.id === "nomination");
+    await call(port, "/api/action", { token: voter.token, body: { type: "submit", kind: "nomination", targetId: menu.targets[0].id } });
+    const voted = await call(port, "/api/action", { token: voter.token, body: { type: "vote", choice: "skip" } });
+    assert.equal(voted.status, 200, voted.data.error || "");
+    const playerView = voted.data.state;
+    assert.equal(playerView.voteProgress.voted, 1);
+    assert.equal(playerView.voteProgress.eligible, 5);
+    assert.equal(playerView.votes, undefined);
+    assert.equal(playerView.history, undefined);
+    assert.equal(JSON.stringify(playerView.voteProgress).includes("Ava"), false);
+    const gmView = (await call(port, "/api/state", { token: gmToken })).data;
+    assert.equal(gmView.voteProgress.voted, 1);
+    const ended = await gm({ type: "end-game", winner: "lumen", confirm: true });
+    assert.equal(ended.data.state.history.length, 1);
+    assert.equal(ended.data.state.history[0].winner, "lumen");
+    assert.equal(ended.data.state.history[0].players.length, 5);
+    assert.equal(ended.data.state.history[0].gmToken, undefined);
+    const again = await start(0);
+    try {
+      const restored = (await call(again.port, "/api/state", { token: gmToken })).data;
+      assert.equal(restored.history.length >= 1, true);
+      const hidden = (await call(again.port, "/api/state", { token: players[1].token })).data;
+      assert.equal(hidden.history, undefined);
+    } finally {
+      await again.close();
+    }
+  } finally {
+    await close();
+  }
 });

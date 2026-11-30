@@ -64,6 +64,8 @@ const EXPORTS = [
   "rulebookFor",
   "countTeams",
   "startingCharges",
+  "deathsUntilRecharge",
+  "RECHARGE_DEATHS",
   "distributionLabel",
   "buildAhsokaUpdate",
   "buildReminders",
