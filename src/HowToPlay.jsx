@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ASSET_VERSION = "3";
 
@@ -8,6 +8,7 @@ export default function HowToPlay() {
  const [step, setStep] = useState(0);
  const [view, setView] = useState("steps");
  const [roleIndex, setRoleIndex] = useState(0);
+ const scroller = useRef(null);
 
  useEffect(() => {
   let stop = false;
@@ -43,18 +44,36 @@ export default function HowToPlay() {
   return () => window.removeEventListener("keydown", onKey);
  }, [view, step, steps.length, roles.length]);
 
+ useEffect(() => {
+  if (scroller.current) scroller.current.scrollTop = 0;
+ }, [step, view, roleIndex]);
+
  return (
  <main className="briefing">
+ <div className="briefing-scroll" ref={scroller}>
  <div className="briefing-wrap">
  <img className="briefing-logo" src={`/logo/logo-640.webp?v=${ASSET_VERSION}`} alt="Ashes of Lumination" />
  <p className="briefing-kicker">How to play</p>
  {error && <p className="briefing-todo">{error}</p>}
  {!data && !error && <p>Pulling the briefing…</p>}
  {data && view === "steps" && current && (
- <section data-testid="briefing-step">
+ <section className="briefing-stage" data-testid="briefing-step">
+ <div>
  <p className="briefing-count" data-testid="briefing-indicator">{step + 1} of {steps.length}</p>
  <h1 data-testid="briefing-title">{current.title}</h1>
- {current.blocks.map((block, index) => <Block key={index} block={block} />)}
+ <ul className="briefing-points">
+ {(current.points || []).map((point) => <li key={point}>{point}</li>)}
+ </ul>
+ {current.todo && <p className="briefing-todo" data-testid="briefing-todo">{current.todo}</p>}
+ </div>
+ <aside className="briefing-art" aria-hidden="true">
+ {(current.portraits || []).map((portrait) => (
+ <figure key={portrait.id}>
+ <img src={`${portrait.portrait}?v=${ASSET_VERSION}`} alt="" />
+ <figcaption>{portrait.name}</figcaption>
+ </figure>
+ ))}
+ </aside>
  </section>
  )}
  {data && view === "roles" && <RoleGrid roles={roles} teams={data.teams} note={data.rolesNote} onOpen={(index) => { setRoleIndex(index); setView("role"); }} />}
@@ -68,6 +87,7 @@ export default function HowToPlay() {
  onBack={() => setView("roles")}
  />
  )}
+ </div>
  </div>
  <nav className="briefing-nav">
  {view === "steps" ? (
@@ -83,30 +103,6 @@ export default function HowToPlay() {
  </nav>
  </main>
  );
-}
-
-function Block({ block }) {
- if (block.type === "todo") return <p className="briefing-todo" data-testid="briefing-todo">{block.text}</p>;
- if (block.type === "goals") {
-  return (
- <div className="briefing-goals">
- {block.items.map((item) => (
- <p key={item.side + item.text}><strong>{item.side}.</strong> {item.text}</p>
- ))}
- </div>
- );
- }
- if (block.type === "list") {
-  return (
- <div>
- <h2>{block.label}</h2>
- <ul className="briefing-list">
- {block.items.map((item) => <li key={item.name}><strong>{item.name}.</strong> {item.text}</li>)}
- </ul>
- </div>
- );
- }
- return <p>{block.text}</p>;
 }
 
 function RoleGrid({ roles, teams, note, onOpen }) {
@@ -145,10 +141,10 @@ function RoleDetail({ role, index, total, onPrev, onNext, onBack }) {
  <p className="briefing-count">{index + 1} of {total}</p>
  <h1>{role.name}</h1>
  <p className="briefing-faction">{role.team}</p>
- <h2>In brief</h2>
- <p>{role.short}</p>
- <h2>Ability</h2>
- <p>{role.ability}</p>
+ {role.when && <><h2>When it acts</h2><p>{role.when}</p></>}
+ <h2>From the rulebook</h2>
+ <p>{role.text}</p>
+ {role.limits && <><h2>Limits</h2><p>{role.limits}</p></>}
  <div className="briefing-role-nav">
  <button type="button" data-testid="role-prev" disabled={index === 0} onClick={onPrev}>Prev</button>
  <button type="button" data-testid="role-next" disabled={index >= total - 1} onClick={onNext}>Next</button>
