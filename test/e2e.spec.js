@@ -628,3 +628,33 @@ test("the how to play briefing stands alone", async ({ page }) => {
   await expect(page.getByTestId("briefing-title")).toBeVisible();
   await page.screenshot({ path: "/opt/cursor/artifacts/briefing-phone.png" });
 });
+
+test("a player can open the phase guide without leaving the table", async ({ browser }) => {
+  const gmContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await gm.getByTestId("gm-name").fill("Caden");
+  await gm.getByTestId("create-game").click();
+  const code = (await gm.getByTestId("room-code").innerText()).trim();
+  const playerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const player = await playerContext.newPage();
+  await player.goto(`/?room=${code}`);
+  await player.getByTestId("join-name").fill("Ava");
+  await player.getByTestId("join-submit").click();
+  await expect(player.getByTestId("open-rulebook")).toBeVisible();
+  await player.screenshot({ path: "/opt/cursor/artifacts/player-rulebook-entry.png" });
+  await player.getByTestId("open-rulebook").click();
+  await expect(player.getByTestId("rulebook-phases")).toBeVisible();
+  await expect(player.getByTestId("phase-lumination")).toContainText("talk to one another in person");
+  await expect(player.getByTestId("phase-lumination")).toContainText("privately or in groups");
+  await expect(player.getByTestId("phase-lumination")).not.toContainText("statement");
+  await expect(player.getByTestId("phase-lumination")).not.toContainText("nominat");
+  await expect(player.getByTestId("phase-dawn")).toContainText("Nominations happen only in the Dawn Accord");
+  await player.getByTestId("rulebook-phases").screenshot({ path: "/opt/cursor/artifacts/player-phases.png" });
+  await player.getByTestId("phase-ash-fall").screenshot({ path: "/opt/cursor/artifacts/player-phase-ash-fall.png" });
+  await player.getByTestId("phase-lumination").screenshot({ path: "/opt/cursor/artifacts/player-phase-lumination.png" });
+  await player.getByTestId("phase-dawn").screenshot({ path: "/opt/cursor/artifacts/player-phase-dawn.png" });
+  await player.getByRole("button", { name: "Close" }).click();
+  await expect(player.getByTestId("rulebook")).toHaveCount(0);
+  await expect(player.getByTestId("open-rulebook")).toBeVisible();
+});
