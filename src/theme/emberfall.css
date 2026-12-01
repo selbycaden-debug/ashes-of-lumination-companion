@@ -849,6 +849,40 @@ body {
 .rulebook-phase h4 { margin: 0 0 8px; }
 .rulebook-phase ul { margin: 0; padding: 0 0 0 1.1em; }
 .rulebook-phase li { margin: 0 0 8px; font-size: 17px; line-height: 1.45; }
+.glossary-group { margin-top: 18px; }
+.glossary-group h3 { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 400; }
+.glossary-entry { margin-top: 14px; }
+.glossary-entry h4 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 400; }
+.glossary-entry p { margin: 4px 0 0; font-size: 17px; line-height: 1.45; }
+.glossary-more { color: var(--bone-2); }
+button.glossary-term, .stage button.glossary-term {
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dotted var(--ember-hi);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  cursor: pointer;
+}
+.glossary-note {
+  display: block;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--char);
+  color: var(--bone);
+  font: 16px/1.4 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.briefing .glossary-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 40px; align-items: start; }
+.briefing .glossary-entry p { font-size: 20px; }
 
 .briefing {
   height: 100dvh;
@@ -883,6 +917,7 @@ body {
   position: static;
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 12px;
@@ -920,6 +955,7 @@ body {
   .briefing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .briefing-detail-body { grid-template-columns: 1fr; }
   .briefing-nav button { min-width: 0; padding: 0 12px; }
+  .briefing .glossary-groups { grid-template-columns: 1fr; }
 }
 
 .coal { height: 9px; border-radius: 5px; background: #231b17; overflow: hidden; margin: 3px 0 8px; }

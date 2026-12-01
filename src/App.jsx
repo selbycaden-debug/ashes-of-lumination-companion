@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Arch, Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
 import HowToPlay from "./HowToPlay.jsx";
+import { Glossary, GlossaryText } from "./glossary.jsx";
 
 const TOKEN_KEY = "aol-seat-token";
 const SAVED_KEY = "aol-saved-seat";
@@ -1563,12 +1564,17 @@ function RulebookButton({ state }) {
 function Rulebook({ state, onClose }) {
  const book = state.rulebook || {};
  const [phases, setPhases] = useState(null);
+ const [glossary, setGlossary] = useState(null);
  useEffect(() => {
   let stop = false;
   fetch("/api/briefing")
    .then((res) => res.json())
-   .then((body) => { if (!stop) setPhases(body.phases || []); })
-   .catch(() => { if (!stop) setPhases([]); });
+   .then((body) => {
+    if (stop) return;
+    setPhases(body.phases || []);
+    setGlossary(body.glossary || []);
+   })
+   .catch(() => { if (!stop) { setPhases([]); setGlossary([]); } });
   return () => { stop = true; };
  }, []);
  const goals = [];
@@ -1592,10 +1598,16 @@ function Rulebook({ state, onClose }) {
  <article key={step.id} className="rulebook-phase" data-testid={`phase-${step.id}`}>
  <h4 className="serif text-xl">{step.title}</h4>
  <ul>
- {(step.points || []).map((point) => <li key={point}>{point}</li>)}
+ {(step.points || []).map((point) => <li key={point}><GlossaryText text={point} groups={glossary} /></li>)}
  </ul>
  </article>
  ))}
+ </section>
+ <section className="panel p-4" data-testid="rulebook-glossary">
+ <h3 className="serif text-2xl">Glossary</h3>
+ {glossary === null && <p className="mt-2 text-sm">Pulling the glossary…</p>}
+ {glossary && glossary.length === 0 && <p className="mt-2 text-sm">The glossary did not load.</p>}
+ {glossary && <Glossary groups={glossary} />}
  </section>
  <p className="text-lg" data-testid="rulebook-headline">{book.headline}</p>
  <p className="text-sm">{book.note}</p>

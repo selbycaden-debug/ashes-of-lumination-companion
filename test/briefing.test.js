@@ -39,6 +39,36 @@ test("the how-to-play copy teaches players from the rulebook, and needs no table
     assert.deepEqual(body.phases[2].points, lumination.points);
     assert.equal(JSON.stringify(body.phases[2]).includes("statement"), false);
     assert.equal(JSON.stringify(body.phases[2]).includes("nominat"), false);
+    const glossary = body.glossary.flatMap((group) => group.entries);
+    const joined = JSON.stringify(body.glossary);
+    assert.equal(joined.includes("team chat"), false);
+    assert.equal(joined.includes("half the time"), false);
+    assert.equal(joined.includes("public statement"), false);
+    assert.equal(joined.includes("for balance"), false);
+    for (const group of body.glossary) {
+      const names = group.entries.map((entry) => entry.name);
+      assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)));
+    }
+    const ashTouched = glossary.find((entry) => entry.id === "ash-touched");
+    const ashWords = `${ashTouched.text} ${ashTouched.more}`;
+    assert.match(ashWords, /One secret player, chosen at the start, keeps it all game and doesn't know it/);
+    assert.match(ashWords, /Any information they receive may be true or false/);
+    assert.match(ashWords, /It is not a team/);
+    assert.match(ashWords, /doesn't stop non-information abilities/);
+    const mire = glossary.find((entry) => entry.id === "mire-touched");
+    const mireWords = `${mire.text} ${mire.more}`;
+    assert.match(mireWords, /poisoned player gets false information/);
+    assert.match(mireWords, /doesn't disable non-information abilities/);
+    assert.match(mireWords, /until the end of the next Dawn Accord/);
+    assert.match(mireWords, /Poisoned 3 times total in a game, you die at the next Ash Fall/);
+    assert.match(mireWords, /shield stops the death but not the poison/);
+    assert.match(mireWords, /Watching Eye can cure it/);
+    const luminationWord = glossary.find((entry) => entry.id === "lumination");
+    assert.match(luminationWord.text, /talk to one another in person/);
+    assert.match(luminationWord.text, /privately or in groups/);
+    assert.equal(luminationWord.more, "");
+    assert.match(glossary.find((entry) => entry.id === "nomination").text, /only during the Dawn Accord/);
+    assert.equal(JSON.stringify(file.steps).includes("team chat"), false);
     const tyrant = body.roles.find((role) => role.id === "the-ashen-tyrant");
     assert.equal(tyrant.portrait, "/portraits/the-ashen-tyrant.webp");
     assert.match(tyrant.when, /Ash Fall/);

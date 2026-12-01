@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Glossary, GlossaryText } from "./glossary.jsx";
 
 const ASSET_VERSION = "3";
 
@@ -62,7 +63,7 @@ export default function HowToPlay() {
  <p className="briefing-count" data-testid="briefing-indicator">{step + 1} of {steps.length}</p>
  <h1 data-testid="briefing-title">{current.title}</h1>
  <ul className="briefing-points">
- {(current.points || []).map((point) => <li key={point}>{point}</li>)}
+ {(current.points || []).map((point) => <li key={point}><GlossaryText text={point} groups={data.glossary} /></li>)}
  </ul>
  {current.todo && <p className="briefing-todo" data-testid="briefing-todo">{current.todo}</p>}
  </div>
@@ -74,6 +75,13 @@ export default function HowToPlay() {
  </figure>
  ))}
  </aside>
+ </section>
+ )}
+ {data && view === "glossary" && (
+ <section data-testid="briefing-glossary">
+ <h1>Glossary</h1>
+ <p>The words of the table, in plain language.</p>
+ <Glossary groups={data.glossary} />
  </section>
  )}
  {data && view === "roles" && <RoleGrid roles={roles} teams={data.teams} note={data.rolesNote} onOpen={(index) => { setRoleIndex(index); setView("role"); }} />}
@@ -94,6 +102,7 @@ export default function HowToPlay() {
  <>
  <button type="button" data-testid="briefing-back" disabled={step === 0} onClick={() => go(step - 1)}>Back</button>
  <button type="button" data-testid="briefing-roles" onClick={() => setView("roles")}>Roles</button>
+ <button type="button" data-testid="briefing-glossary-open" onClick={() => setView("glossary")}>Glossary</button>
  <button type="button" data-testid="briefing-next" disabled={step >= steps.length - 1} onClick={() => go(step + 1)}>Next</button>
  </>
  ) : (
