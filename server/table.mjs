@@ -617,6 +617,7 @@ export function viewFor(state, viewer, extras) {
       },
       ashfallSummary: ashfallSummary(state),
       nightActions: nightSheet(state),
+      checklist: actionChecklist(state),
       nightProgress: nightProgress(state),
       intentLog: logBook(state).current,
       logArchive: logBook(state).archive,
@@ -845,6 +846,76 @@ function ashfallSummary(state) {
       };
     }),
   };
+}
+
+const PHASE_REMINDERS = {
+  ashFall: {
+    generic: false,
+    items: [
+      "Begin Ash Fall (first night if still in setup).",
+      "Apply actions for this Ash Fall. Players who have no action may be omitted.",
+      "Resolve the night.",
+    ],
+  },
+  lumination: {
+    generic: false,
+    items: [
+      "Apply daytime actions.",
+      "Resolve the day and move to the Dawn Accord.",
+    ],
+  },
+  dawnAccord: {
+    generic: false,
+    items: [
+      "Each living player makes one nomination.",
+      "The top 3 nominees go on the ballot. If several players tie for the last seat, they all go on.",
+      "No execution is added only if fewer than 3 unique living players were nominated.",
+      "Most votes wins. A tie means no execution.",
+    ],
+  },
+};
+
+function checklistText(state, item) {
+  if (item.skip) return "Skip";
+  const names = (item.targets || []).map((id) => personName(state, id)).filter((name) => name && name !== "someone");
+  return names.length ? `${item.label || "Action"} → ${names.join(" and ")}` : (item.label || "Action");
+}
+
+function actionChecklist(state) {
+  const notes = PHASE_REMINDERS[state.phase];
+  if (!state.dealt || !notes) return null;
+  const reminders = notes.items.map((text, index) => ({ id: `remind-${state.phase}-${index}`, text }));
+  if (state.phase !== "ashFall" && state.phase !== "lumination") {
+    return { phase: state.phase, round: state.round, generic: notes.generic, reminders, rows: [] };
+  }
+  const acts = (state.actions || []).filter((item) => item.round === state.round && item.phase === state.phase);
+  const submitted = new Set(acts.map((item) => item.playerId));
+  const rows = acts.map((item) => {
+    const actor = state.players.find((player) => player.id === item.playerId);
+    return {
+      id: item.id,
+      playerId: item.playerId,
+      playerName: actor?.name || "Player",
+      roleName: actor ? roleOf(actor.roleId).name : "",
+      text: checklistText(state, item),
+      status: "submitted",
+    };
+  });
+  for (const player of state.players) {
+    if (!player.alive || submitted.has(player.id)) continue;
+    const moves = state.phase === "ashFall" ? legalAshMoves(state, player) : legalDayMoves(state, player);
+    const shieldWaiting = state.phase === "ashFall" && player.syndShield && !player.syndShieldArmed;
+    if (!moves.length && !shieldWaiting) continue;
+    rows.push({
+      id: `wait-${player.id}`,
+      playerId: player.id,
+      playerName: player.name,
+      roleName: roleOf(player.roleId).name,
+      text: "waiting",
+      status: "waiting",
+    });
+  }
+  return { phase: state.phase, round: state.round, generic: notes.generic, reminders, rows };
 }
 
 function nightSheet(state) {

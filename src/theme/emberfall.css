@@ -606,6 +606,8 @@ body {
 .table-rule { margin: 8px 14px; text-align: center; font: 700 12px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--acc); }
 .join-qr { display: block; width: 180px; height: 180px; margin: 12px auto 0; border-radius: 8px; }
 .vote-progress { margin: 8px 14px; font: 700 13px var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--acc); }
+.stage .check-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.stage .check-row input { width: 44px; height: 44px; min-height: 44px; flex: none; accent-color: var(--acc); }
 .phase-wrap { position: relative; display: inline; }
 .phase-name { display: inline; min-height: 44px; padding: 0; background: none; border: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: none; }
 .phase-pop { display: block; position: absolute; z-index: 6; left: 0; top: calc(100% + 8px); width: min(320px, 80vw); padding: 12px; background: var(--char); color: var(--bone); border: 1px solid var(--line); border-radius: var(--radius-sm); font: 16px/1.4 var(--font-body); letter-spacing: 0; text-transform: none; text-align: left; }

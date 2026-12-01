@@ -435,3 +435,52 @@ test("QR join, phone themes, night lock, vote progress, and GM history", async (
   await expect(gm.getByTestId("game-history")).toContainText("lumen");
   await gm.screenshot({ path: "/opt/cursor/artifacts/gm-history.png" });
 });
+
+test("the GM checklist is a reminder during Ash Fall and Lumination", async ({ browser, request }) => {
+  const dayRoles = new Set(["the-self-known", "sunmark-shooter", "the-necroreclaimer", "the-red-scar", "the-syndic"]);
+  let found = null;
+  for (let attempt = 0; attempt < 20 && !found; attempt += 1) {
+    const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+    const tokens = {};
+    for (const name of NAMES) {
+      const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+      tokens[name] = joined.token;
+    }
+    await request.post("/api/action", { headers: { authorization: `Bearer ${created.gmToken}` }, data: { type: "deal" } });
+    const started = await (await request.post("/api/action", { headers: { authorization: `Bearer ${created.gmToken}` }, data: { type: "resolve" } })).json();
+    const rows = started.state.checklist?.rows || [];
+    const hasDay = started.state.players.some((player) => dayRoles.has(player.roleId));
+    if (rows.length >= 2 && hasDay) found = { code: created.code, gmToken: created.gmToken, tokens };
+  }
+  expect(found).toBeTruthy();
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await gmContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), found.gmToken);
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await expect(gm.getByTestId("gm-checklist")).toBeVisible();
+  const playerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const player = await playerContext.newPage();
+  const actorName = (await gm.getByTestId("check-item").filter({ hasText: "waiting" }).first().innerText()).split("·")[0].trim();
+  await player.goto("/");
+  await player.evaluate((token) => localStorage.setItem("aol-seat-token", token), found.tokens[actorName]);
+  await player.reload();
+  await player.getByRole("button", { name: "Act", exact: true }).click();
+  const forms = player.locator("[data-testid^='form-']");
+  const ids = [];
+  for (let i = 0; i < await forms.count(); i++) ids.push(await forms.nth(i).getAttribute("data-testid"));
+  await submitForms(player, ids.filter((id) => id !== "form-statement"));
+  await expect(gm.getByTestId("gm-checklist")).toContainText("waiting");
+  await expect(gm.getByTestId("check-item").filter({ hasNotText: "waiting" }).first()).toBeVisible();
+  await expect(player.getByTestId("gm-checklist")).toHaveCount(0);
+  const box = gm.getByTestId("check-box").first();
+  await box.check();
+  await expect(gm.getByTestId("handled-count")).toContainText("1 of");
+  await gm.reload();
+  await expect(gm.getByTestId("check-box").first()).toBeChecked();
+  await gm.getByTestId("check-item").filter({ hasText: "waiting" }).first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.screenshot({ path: "/opt/cursor/artifacts/checklist-ash-fall.png" });
+  await gm.getByTestId("advance").click();
+  await expect(gm.getByTestId("handled-count")).toContainText("0 of");
+  await gm.getByTestId("gm-checklist").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await gm.screenshot({ path: "/opt/cursor/artifacts/checklist-lumination.png" });
+});
