@@ -6,7 +6,8 @@ import { ROLES } from "../sim/dist/engine.js";
 
 test("the how-to-play copy teaches players from the rulebook, and needs no table", async () => {
   const file = JSON.parse(fs.readFileSync("briefing/how-to-play.json", "utf8"));
-  assert.equal(file.steps.length, 9);
+  assert.equal(file.steps.length, 8);
+  assert.equal(file.steps.some((step) => step.id === "setup"), false);
   const ash = file.steps.find((step) => step.id === "ash-fall");
   assert.match(ash.points.join(" "), /Many roles act at Ash Fall/);
   assert.match(ash.points.join(" "), /Roles section/);
@@ -19,12 +20,20 @@ test("the how-to-play copy teaches players from the rulebook, and needs no table
     const res = await fetch(`http://127.0.0.1:${port}/api/briefing`);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.equal(body.steps.length, 9);
+    assert.equal(body.steps.length, 8);
     assert.equal(body.roles.length, ROLES.length);
-    assert.equal(body.steps[0].title, "The story setup");
+    assert.equal(body.steps[0].title, "Goal and how you win");
+    assert.equal(body.steps.some((step) => step.id === "setup"), false);
     assert.match(JSON.stringify(body.steps), /The main goal is to kill the Ashen Tyrant/);
     assert.match(JSON.stringify(body.steps), /Never show your phone to other players/);
     assert.match(JSON.stringify(body.steps), /three players with the most nominations/);
+    const lumination = body.steps.find((step) => step.id === "lumination");
+    assert.deepEqual(lumination.points, [
+      "Lumination is just the time players talk to one another in person.",
+      "People may get up and talk to others privately or in groups.",
+    ]);
+    assert.match(body.steps.find((step) => step.id === "dawn").points[0], /Nominations happen only in the Dawn Accord/);
+    assert.equal(JSON.stringify(body.steps).includes("public statement"), false);
     assert.equal(body.todos.length, 0);
     const tyrant = body.roles.find((role) => role.id === "the-ashen-tyrant");
     assert.equal(tyrant.portrait, "/portraits/the-ashen-tyrant.webp");

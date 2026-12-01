@@ -1,19 +1,6 @@
 {
   "steps": [
     {
-      "id": "setup",
-      "title": "The story setup",
-      "portraits": ["the-lumen-guard", "the-ashen-tyrant", "the-shadow-blade"],
-      "points": [
-        "A scholar called the Whispering Harbinger stole the Ashen Keystone. A portal tore open, and the Ashen poured through.",
-        "They wear Lumen faces by day and kill by night. The Lumen are the guardians of harmony. They have to find the Ashen before the light goes out.",
-        "You are the players at that table. Each of you has exactly one secret role.",
-        "The Lumen are the good team. The Ashen are the evil team, and they know each other from the start.",
-        "Two roles stand on no team. They are Unaligned: the Syndic and the Shadow Blade, each with a goal of their own.",
-        "The Luminary Paradox starts on the Lumen team. A coin flip may later turn it Ashen."
-      ]
-    },
-    {
       "id": "goal",
       "title": "Goal and how you win",
       "portraits": ["the-ashen-tyrant", "the-civic-luminary", "the-syndic", "the-luminary-paradox"],
@@ -35,8 +22,8 @@
         "The Ashen see their teammates. One player is Ash Touched, and nobody is told who.",
         "Each round is three parts: Ash Fall, then Lumination, then the Dawn Accord.",
         "Ash Fall is the night. You send night actions in private.",
-        "Lumination is the day. You talk, post one public statement, and nominate.",
-        "The Dawn Accord is the vote. The table may execute someone. Then the next round begins."
+        "Lumination is the time you talk to one another in person. You may get up and talk privately or in groups.",
+        "The Dawn Accord is when you nominate and vote. The table may execute someone. Then the next round begins."
       ]
     },
     {
@@ -54,14 +41,10 @@
     {
       "id": "lumination",
       "title": "Lumination",
-      "portraits": ["the-self-known", "sunmark-shooter", "the-red-scar"],
+      "portraits": ["the-lumen-bearer", "the-civic-luminary", "the-ashen-child"],
       "points": [
-        "Lumination is the day. This is when you talk.",
-        "You may discuss roles. You may lie or tell the truth. The day is for convincing the table.",
-        "Each living player posts one public statement and nominates one player.",
-        "A few roles also act in the day: a private question, a public shot, syndicate invites, a summon of the dead, and a secret day kill.",
-        "The secret day kill is not used on the first day. It resolves at the end of the day, after nominations.",
-        "When the day is done, you move to the Dawn Accord."
+        "Lumination is just the time players talk to one another in person.",
+        "People may get up and talk to others privately or in groups."
       ]
     },
     {
@@ -69,7 +52,7 @@
       "title": "The Dawn Accord",
       "portraits": ["voice-of-the-accord", "the-necroreclaimer", "the-ashen-child"],
       "points": [
-        "Each living player has made one nomination. Dead players do not nominate.",
+        "Nominations happen only in the Dawn Accord. Each living player makes one nomination here. Dead players do not nominate.",
         "The three players with the most nominations go on the ballot. If several players tie for third, they all go on.",
         "“No execution” is on the ballot only when fewer than three players were nominated.",
         "You then vote in public for one option, or you skip. The most votes wins. A tie means nobody is executed.",
@@ -221,7 +204,7 @@
     },
     "the-red-scar": {
       "when": "Lumination, from the second day onward.",
-      "text": "Secretly kill one player during the day. The table does not learn that you are the Red Scar. The kill resolves at the end of the day, after nominations.",
+      "text": "Secretly kill one player during Lumination. The table does not learn that you are the Red Scar. The kill resolves at the end of Lumination, before the Dawn Accord.",
       "limits": "You start with 1 use and get it back only after 5 more deaths. You cannot use it on the first day, and you cannot target yourself. A stopped kill still spends the use."
     },
     "the-echo-thief": {

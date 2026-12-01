@@ -24,8 +24,8 @@ async function submitForms(page, ids) {
     }
     const button = form.getByTestId("submit-action");
     if (await button.count()) await button.click();
-    const statement = form.getByTestId("submit-statement");
-    if (await statement.count()) await statement.click();
+    const posted = form.getByTestId("submit-statement");
+    if (await posted.count()) await posted.click();
   }
 }
 
@@ -129,24 +129,22 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await expect(gm.getByTestId("game-log")).toContainText("Earlier");
   await gm.getByRole("button", { name: "Table", exact: true }).click();
 
-  for (const page of players) {
-    await page.getByRole("button", { name: "Act", exact: true }).click();
-    await page.getByTestId("statement").fill("I woke with the light.");
-    await submitForms(page, ["form-statement"]);
-  }
+  await players[0].getByRole("button", { name: "Act", exact: true }).click();
+  await expect(players[0].getByTestId("form-statement")).toHaveCount(0);
+  await expect(players[0].getByTestId("form-nomination")).toHaveCount(0);
+  await players[0].screenshot({ path: "/opt/cursor/artifacts/player-lumination.png" });
   await gm.getByTestId("advance").click();
   await expect(gm.getByRole("heading", { name: /Dawn Accord/ })).toBeVisible();
 
   let voteShot = false;
   for (const page of players) {
     await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (!(await page.getByTestId("form-nomination").count())) continue;
     if (!voteShot) {
       await page.screenshot({ path: "/opt/cursor/artifacts/vote.png" });
       voteShot = true;
     }
     await submitForms(page, ["form-nomination"]);
-  }
-  for (const page of players) {
     await expect(page.getByText("Nomination submitted")).toBeVisible();
     await submitForms(page, ["form-vote"]);
   }
@@ -588,12 +586,12 @@ test("the how to play briefing stands alone", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("how-to-play")).toBeVisible();
   await page.goto("/how-to-play");
-  await expect(page.getByTestId("briefing-title")).toHaveText("The story setup");
-  await expect(page.getByTestId("briefing-indicator")).toHaveText("1 of 9");
-  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-setup.png" });
-  await page.keyboard.press("ArrowRight");
   await expect(page.getByTestId("briefing-title")).toHaveText("Goal and how you win");
-  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-indicator")).toHaveText("1 of 8");
+  await expect(page.getByTestId("briefing-step")).not.toContainText("Whispering Harbinger");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-first.png" });
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("briefing-title")).toHaveText("How a round flows");
   await page.getByTestId("briefing-next").click();
   await expect(page.getByTestId("briefing-title")).toHaveText("Ash Fall");
   await expect(page.getByTestId("briefing-step")).toContainText("Many roles act at Ash Fall");
@@ -605,6 +603,9 @@ test("the how to play briefing stands alone", async ({ page }) => {
   await page.screenshot({ path: "/opt/cursor/artifacts/briefing-ash-fall.png" });
   await page.getByTestId("briefing-next").click();
   await expect(page.getByTestId("briefing-title")).toHaveText("Lumination");
+  await expect(page.getByTestId("briefing-step")).toContainText("talk to one another in person");
+  await expect(page.getByTestId("briefing-step")).toContainText("privately or in groups");
+  await expect(page.locator(".briefing-points li")).toHaveCount(2);
   await expect.poll(() => page.locator(".briefing-art img").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(20);
   await page.screenshot({ path: "/opt/cursor/artifacts/briefing-lumination.png" });
   await page.getByTestId("briefing-next").click();

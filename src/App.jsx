@@ -1335,12 +1335,6 @@ function RoleHome({ state }) {
  {you.inbox.map((item, index) => <li key={index} className="whitespace-pre-wrap">{item.text}</li>)}
  </ul>
  </section>
- {state.statements?.length > 0 && (
- <section className="panel p-4">
- <h3 className="serif text-xl">Statements</h3>
- {state.statements.map((s) => <p key={s.playerId} className="mt-2 text-sm"><span className="">{s.name}. </span>{s.text}</p>)}
- </section>
- )}
  {state.nominations?.length > 0 && (
  <section className="panel p-4 text-sm">
  {state.nominations.map((n, i) => <p key={i}>{n.byName} nominated {n.targetName}.</p>)}
@@ -1391,17 +1385,9 @@ function RoleCard({ role }) {
 }
 
 function ActPanel({ state, act }) {
- const [statement, setStatement] = useState("");
  return (
  <div className="grid gap-3" data-testid="act-panel">
  {!state.dealt && <p className="panel p-4">The GM is still seating the table.</p>}
- {state.phase === "lumination" && state.you.alive && (
- <form data-testid="form-statement" className="panel grid gap-2 p-4" onSubmit={(e) => { e.preventDefault(); act({ type: "submit", kind: "statement", text: statement }); }}>
- <label className="text-sm">Public statement</label>
- <textarea data-testid="statement" className="min-h-20 rounded-xl border p-2" value={statement} onChange={(e) => setStatement(e.target.value)} />
- <button data-testid="submit-statement" className="btn">Post statement</button>
- </form>
- )}
  {state.menu.length === 0 && state.phase !== "lobby" && <p className="panel p-4">Nothing for you to submit in this phase. Watch the table, or write to the GM.</p>}
  {state.menu.map((item) => <ActionCard key={item.id} item={item} act={act} art={state.phase === "ashFall" && state.you.roleId ? { ...portraitChoice(state.you.roleId, !state.you.alive, state.you.paradoxForm), alignment: state.you.alignment, dead: !state.you.alive } : null} portraitRoleId={state.you.roleId} />)}
  </div>
@@ -1694,7 +1680,7 @@ const PHASE_HELP = {
  },
  lumination: {
  generic: false,
- text: "Apply daytime actions. Resolve the day and move to the Dawn Accord.",
+ text: "Lumination is just the time players talk to one another in person. People may get up and talk to others privately or in groups.",
  },
  dawnAccord: {
  generic: false,

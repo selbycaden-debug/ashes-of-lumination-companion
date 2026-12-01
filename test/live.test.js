@@ -74,7 +74,9 @@ test("a GM and five players finish a night, a day, and a vote", async () => {
       const mine = (await call(port, "/api/state", { token: player.token })).data.you;
       const tooSoon = await call(port, "/api/action", { token: player.token, body: { type: "submit", kind: "nomination", targetId: mine.id } });
       assert.equal(tooSoon.status, 400);
-      await call(port, "/api/action", { token: player.token, body: { type: "submit", kind: "statement", text: `${mine.name} speaks.` } });
+      const statement = await call(port, "/api/action", { token: player.token, body: { type: "submit", kind: "statement", text: `${mine.name} speaks.` } });
+      assert.equal(statement.status, 400);
+      assert.match(statement.data.error, /no public statement/);
     }
     state = (await gm({ type: "resolve" })).data.state;
     assert.equal(state.phase, "dawnAccord");

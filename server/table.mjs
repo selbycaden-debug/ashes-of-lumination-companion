@@ -313,7 +313,7 @@ function submit(state, action) {
     if ((state.nominations || {})[player.id]) throw new Error("Nomination submitted.");
     return refreshBallot(castNomination(state, player.id, action.targetId));
   }
-  if (action.kind === "statement") return state;
+  if (action.kind === "statement") throw new Error("There is no public statement.");
   const script = {
     player: player.id,
     action: action.ability || action.kind,
@@ -576,7 +576,7 @@ export function viewFor(state, viewer, extras) {
     winner: state.winner || null,
     winReason: state.winner ? winnerLabel(state.winner) : "",
     seats: state.dealt ? state.players.map(publicPlayer) : state.setupNames.map((name, i) => ({ id: "seat" + i, name, alive: true })),
-    statements: extras.statements || [],
+    statements: [],
     nominations: Object.entries(state.nominations || {}).map(([by, target]) => ({
       byName: state.players.find((p) => p.id === by)?.name,
       targetName: state.players.find((p) => p.id === target)?.name,
