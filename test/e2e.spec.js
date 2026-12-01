@@ -504,6 +504,11 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await gm.getByTestId("deal").click();
   await gm.getByTestId("gm-story").click();
   await expect(gm.getByTestId("story-beat-prologue")).toBeVisible();
+  await gm.evaluate(() => document.fonts.ready);
+  const selected = await gm.getByTestId("story-beat-prologue").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(selected).toBe("rgb(201, 168, 90)");
+  const panelTitle = await gm.locator(".story-panel-title").evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(panelTitle).toMatch(/Cinzel/);
   await gm.getByTestId("story-panel").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await gm.screenshot({ path: "/opt/cursor/artifacts/story-gm-panel.png" });
 
@@ -520,7 +525,27 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await expect(player.getByTestId("story-lock")).toBeVisible();
   await expect(player.getByTestId("story-lock").locator("button")).toHaveCount(0);
   await expect(player.getByTestId("story-title")).toHaveText(/Beginning/i);
+  await expect(player.getByTestId("story-logo")).toHaveAttribute("src", /logo-640\.webp/);
+  await player.evaluate(async () => {
+    await document.fonts.load('600 32px Cinzel');
+    await document.fonts.load('400 20px "Cormorant Garamond"');
+    await document.fonts.load('400 12px "Marcellus SC"');
+  });
+  const titleFont = await player.getByTestId("story-title").evaluate((el) => getComputedStyle(el).fontFamily);
+  const bodyFont = await player.locator(".story-body p").first().evaluate((el) => getComputedStyle(el).fontFamily);
+  const labelFont = await player.locator(".story-kicker").first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(titleFont).toMatch(/Cinzel/);
+  expect(bodyFont).toMatch(/Cormorant Garamond/);
+  expect(labelFont).toMatch(/Marcellus SC/);
+  expect(await player.evaluate(() => document.fonts.check('600 32px Cinzel'))).toBe(true);
   await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue.png" });
+  await player.locator(".story-sheet").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const ending = player.getByText(/too late/);
+  await expect(ending).toBeVisible();
+  const endBox = await ending.boundingBox();
+  const holdBox = await player.getByTestId("story-hold").boundingBox();
+  expect(endBox.y + endBox.height).toBeLessThanOrEqual(holdBox.y + 1);
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue-bottom.png" });
 
   await pushBeat("night-1");
   await gm.locator(".story-pronoun", { hasText: "Ava" }).locator("select").evaluate((el) => el.scrollIntoView({ block: "center" }));

@@ -373,8 +373,7 @@ function StoryCard({ lock, preview = false }) {
  return (
  <div className={`story-lock story-${lock.kind} story-f-${faction} ${preview ? "is-preview" : ""}`} data-testid={preview ? "story-preview" : "story-lock"} role={preview ? "region" : "dialog"} aria-modal={preview ? undefined : "true"} aria-label={lock.title}>
  <article className="story-sheet">
- <img className="story-logo" src={storySrc("/logo/logo.webp")} alt="Ashes of Lumination" />
- <p className="story-wordmark">Ashes of Lumination</p>
+ <img className="story-logo" data-testid="story-logo" src={storySrc("/logo/logo-640.webp")} alt="Ashes of Lumination" />
  <p className="story-companion">Companion</p>
  <p className="story-phase">{lock.phaseLine}</p>
  {lock.kind === "prologue" && (
@@ -419,8 +418,8 @@ function StoryCard({ lock, preview = false }) {
  </>
  )}
  </div>
- <p className="story-hold" data-testid="story-hold">{preview ? "Private preview. Players cannot see this yet." : "The GM is holding this beat."}</p>
  </article>
+ <p className="story-hold" data-testid="story-hold">{preview ? "Private preview. Players cannot see this yet." : "The GM is holding this beat."}</p>
  </div>
  );
 }
@@ -438,7 +437,7 @@ function StoryPanel({ state, act }) {
  }
  return (
  <section className="panel story-gm" data-testid="story-panel">
- <h2 className="serif text-2xl">Story</h2>
+ <h2 className="story-panel-title">Story</h2>
  <p className="text-sm">Preview stays on this screen. Push sends the beat to every player and holds them until you release it. The round stays where it is.</p>
  {story.errors?.length > 0 && story.errors.map((error) => <p key={error} className="warn">{error}</p>)}
  <label className="grid gap-1 text-sm">
