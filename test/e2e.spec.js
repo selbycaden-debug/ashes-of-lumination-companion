@@ -556,7 +556,8 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await expect(player.getByTestId("story-fallen-name")).toHaveText("Ava");
   await expect(player.getByTestId("story-remnant")).toBeVisible();
   await expect(player.getByTestId("story-lock")).toContainText("She stirred");
-  await expect(player.getByTestId("story-lock")).toContainText("[MISSING WORDS, see Q1]");
+  await expect(player.getByTestId("story-lock")).toContainText("lay in bed, the air thick with the scent of rain");
+  await expect(player.getByTestId("story-lock")).not.toContainText("MISSING WORDS");
   await player.screenshot({ path: "/opt/cursor/artifacts/story-night-1.png" });
   await player.screenshot({ path: "/opt/cursor/artifacts/story-phone.png" });
 
@@ -607,7 +608,8 @@ test("the how to play briefing stands alone", async ({ page }) => {
   await expect(page.getByTestId("briefing-title")).toHaveText("Lumination");
   await expect(page.getByTestId("briefing-step")).toContainText("talk to one another in person");
   await expect(page.getByTestId("briefing-step")).toContainText("privately or in groups");
-  await expect(page.locator(".briefing-points li")).toHaveCount(2);
+  await expect(page.locator(".briefing-points li")).toHaveCount(3);
+  await expect(page.getByTestId("briefing-step")).toContainText("secretly use a day ability");
   await expect.poll(() => page.locator(".briefing-art img").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(20);
   await page.screenshot({ path: "/opt/cursor/artifacts/briefing-lumination.png" });
   await page.getByTestId("briefing-next").click();
@@ -659,6 +661,7 @@ test("a player can open the phase guide without leaving the table", async ({ bro
   await expect(player.getByTestId("rulebook-phases")).toBeVisible();
   await expect(player.getByTestId("phase-lumination")).toContainText("talk to one another in person");
   await expect(player.getByTestId("phase-lumination")).toContainText("privately or in groups");
+  await expect(player.getByTestId("phase-lumination")).toContainText("secretly use a day ability");
   await expect(player.getByTestId("phase-lumination")).not.toContainText("statement");
   await expect(player.getByTestId("phase-lumination")).not.toContainText("nominat");
   await expect(player.getByTestId("phase-dawn")).toContainText("Nominations happen only in the Dawn Accord");
@@ -681,4 +684,76 @@ test("a player can open the phase guide without leaving the table", async ({ bro
   await player.getByRole("button", { name: "Close" }).click();
   await expect(player.getByTestId("rulebook")).toHaveCount(0);
   await expect(player.getByTestId("open-rulebook")).toBeVisible();
+});
+
+test("day actions wait on the GM, then resolve in one step", async ({ browser, request }) => {
+  const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+  const tokens = {};
+  for (const name of NAMES) {
+    const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+    tokens[name] = joined.token;
+  }
+  const gmCall = (data) => request.post("/api/action", { headers: { authorization: `Bearer ${created.gmToken}` }, data });
+  await gmCall({ type: "deal" });
+  const wanted = {
+    Ava: "sunmark-shooter",
+    Ben: "the-ashen-tyrant",
+    Cara: "the-self-known",
+    Dee: "voice-of-the-accord",
+    Eli: "the-lumen-guard",
+  };
+  for (let i = 0; i < 8; i += 1) {
+    const view = await (await request.get("/api/state", { headers: { authorization: `Bearer ${created.gmToken}` } })).json();
+    const mismatch = view.players.find((person) => wanted[person.name] && person.roleId !== wanted[person.name]);
+    if (!mismatch) break;
+    expect((await gmCall({ type: "change-role", playerId: mismatch.id, roleId: wanted[mismatch.name] })).ok()).toBeTruthy();
+  }
+  const seated = await (await request.get("/api/state", { headers: { authorization: `Bearer ${created.gmToken}` } })).json();
+  expect(seated.players.find((person) => person.name === "Ava").roleId).toBe("sunmark-shooter");
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  const ben = seated.players.find((person) => person.name === "Ben");
+  const shot = await request.post("/api/action", {
+    headers: { authorization: `Bearer ${tokens.Ava}` },
+    data: { type: "submit", ability: "shot", targetId: ben.id },
+  });
+  expect(shot.ok()).toBeTruthy();
+
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await gmContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), created.gmToken);
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await expect(gm.getByTestId("day-progress")).toContainText("1 of 2");
+  await expect(gm.getByTestId("day-unresolved")).toContainText("still out");
+  await expect(gm.getByTestId("advance")).toContainText("Resolve day actions");
+  await expect(gm.getByTestId("ashfall-summary")).toContainText("Ava");
+  await expect(gm.getByTestId("ashfall-summary")).toContainText("Ben");
+  await expect(gm.getByTestId("player-row").filter({ hasText: "Ben" })).not.toContainText("dead");
+  await gm.getByTestId("ashfall-summary").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await gm.screenshot({ path: "/opt/cursor/artifacts/day-actions-waiting.png" });
+
+  await gm.getByTestId("advance").click();
+  await expect(gm.getByRole("heading", { name: /Dawn Accord/ })).toBeVisible();
+  await expect(gm.getByTestId("public-log")).toContainText("A Sunmark shot was declared at Ben");
+  await expect(gm.getByTestId("public-log")).toContainText("Ben has died");
+  await gm.getByTestId("public-log").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.screenshot({ path: "/opt/cursor/artifacts/day-actions-resolved.png" });
+
+  const avaContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await avaContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), tokens.Ava);
+  const ava = await avaContext.newPage();
+  await ava.goto("/");
+  await ava.getByRole("button", { name: "Role", exact: true }).click();
+  await expect(ava.getByTestId("public-log")).toContainText("Ben has died");
+  await expect(ava.getByText("Your shot hit Ben.")).toBeVisible();
+  await ava.getByText("Your shot hit Ben.").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await ava.screenshot({ path: "/opt/cursor/artifacts/player-day-result.png" });
+
+  await ava.goto("/how-to-play");
+  await ava.getByTestId("briefing-next").click();
+  await ava.getByTestId("briefing-next").click();
+  await ava.getByTestId("briefing-next").click();
+  await expect(ava.getByTestId("briefing-title")).toHaveText("Lumination");
+  await expect(ava.getByTestId("briefing-step")).toContainText("secretly use a day ability");
+  await ava.screenshot({ path: "/opt/cursor/artifacts/lumination-copy.png" });
 });

@@ -490,7 +490,10 @@ test("The Self Known can choose and submit a day question during Lumination", ()
   const gm = gmView(state);
   assert.match(gm.ashfallSummary.headline, /Day summary/);
   assert.ok(gm.nightActions.some((action) => action.plain.includes("Know") && /question/i.test(action.plain)));
+  assert.equal(playerView(state, "Know").you.inbox.some((item) => /Yes|No/.test(item.text)), false);
   assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Know"), ability: "question", targetId: idOf(state, "Tor"), roleId: "the-ashen-tyrant" }), /Action submitted/);
+  state = reduce(state, { type: "resolve" });
+  assert.match(playerView(state, "Know").you.inbox.map((item) => item.text).join(" "), /Is Tor The Ashen Tyrant\? — Yes/);
 });
 
 test("Sunmark Shooter can choose and submit a day shot during Lumination", () => {
@@ -507,7 +510,18 @@ test("Sunmark Shooter can choose and submit a day shot during Lumination", () =>
   state = reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Tor") });
   assert.ok(playerView(state, "Sun").menu.some((entry) => entry.text === "Action submitted"));
   assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Sun") && action.plain.includes("shot") && action.plain.includes("Tor")));
+  assert.equal(state.players.find((player) => player.name === "Tor").alive, true);
+  assert.equal(playerView(state, "Sun").publicLog.some((line) => /shot/i.test(line.text)), false);
   assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Ann") }), /Action submitted/);
+  const waiting = gmView(state);
+  assert.equal(waiting.dayProgress.received, 1);
+  assert.ok(waiting.dayProgress.expected >= 1);
+  state = reduce(state, { type: "resolve" });
+  assert.equal(state.phase, "dawnAccord");
+  assert.equal(state.players.find((player) => player.name === "Tor").alive, false);
+  assert.ok(playerView(state, "Sun").publicLog.some((line) => line.text.includes("A Sunmark shot was declared at Tor")));
+  assert.ok(playerView(state, "Ann").publicLog.some((line) => line.text.includes("Tor has died")));
+  assert.match(playerView(state, "Sun").you.inbox.map((item) => item.text).join(" "), /Your shot hit Tor/);
 });
 
 test("The Necroreclaimer can choose and submit a day summon during Lumination", () => {
@@ -525,6 +539,8 @@ test("The Necroreclaimer can choose and submit a day summon during Lumination", 
   state = reduce(state, { type: "submit", playerId: idOf(state, "Nec"), ability: "summon", targetId: idOf(state, "Ann"), targetId2: idOf(state, "Ben") });
   assert.ok(playerView(state, "Nec").menu.some((entry) => entry.text === "Action submitted"));
   assert.ok(gmView(state).nightActions.some((action) => /summon/i.test(action.plain) && action.plain.includes("Ann") && action.plain.includes("Ben")));
+  assert.equal(state.summonedIds.includes(idOf(state, "Ann")), false);
+  state = reduce(state, { type: "resolve" });
   assert.ok(state.summonedIds.includes(idOf(state, "Ann")) && state.summonedIds.includes(idOf(state, "Ben")));
 });
 
@@ -551,6 +567,7 @@ test("The Red Scar can choose and submit a day kill during Lumination, including
   state = reduce(state, { type: "edit-night", actionId: action.id, void: true });
   assert.equal(gmView(state).nightActions.find((row) => row.id === action.id).skip, true);
   state = reduce(state, { type: "edit-night", actionId: action.id, undo: true });
+  assert.equal(state.players.find((player) => player.name === "Ann").alive, true);
   state = reduce(state, { type: "resolve" });
   assert.equal(state.players.find((player) => player.name === "Ann").alive, false);
 
@@ -576,8 +593,10 @@ test("The Syndic can choose and submit day invites during Lumination", () => {
   state = reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ann")] });
   assert.ok(playerView(state, "Syn").menu.some((entry) => entry.text === "Action submitted"));
   assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Syn") && action.plain.includes("invited Ann")));
-  assert.ok(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"));
+  assert.equal(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"), false);
   assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ben")] }), /Action submitted/);
+  state = reduce(state, { type: "resolve" });
+  assert.ok(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"));
 });
 
 test("The Echo Thief can submit a copied day ability during Lumination", () => {
@@ -870,4 +889,23 @@ test("vote progress is a count, and finished games stay on the GM history", asyn
   } finally {
     await close();
   }
+});
+
+test("a day resolve applies what is in and still opens the Dawn Accord when someone has not submitted", () => {
+  let state = toDay(openNight([
+    { name: "Sun", roleId: "sunmark-shooter" },
+    { name: "Know", roleId: "the-self-known" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+  ]));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Tor") });
+  const waiting = gmView(state);
+  assert.equal(waiting.dayProgress.received, 1);
+  assert.equal(waiting.dayProgress.expected, 2);
+  assert.equal(state.players.find((player) => player.name === "Tor").alive, true);
+  state = reduce(state, { type: "resolve" });
+  assert.equal(state.phase, "dawnAccord");
+  assert.equal(state.players.find((player) => player.name === "Tor").alive, false);
+  assert.equal(playerView(state, "Know").you.inbox.some((item) => /Yes|No/.test(item.text)), false);
 });

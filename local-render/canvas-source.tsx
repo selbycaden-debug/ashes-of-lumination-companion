@@ -2279,6 +2279,7 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
     publicNotices: next.publicNotices.concat(["A Sunmark shot was declared at " + t.name + "."]),
   };
   next = addLog(next, "A Sunmark shot was declared at " + t.name + ".");
+  let shotResult = "Your shot missed.";
   if (!hit) {
     next = {
       ...next,
@@ -2287,6 +2288,7 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
     next = addLog(next, "The Sunmark shot missed " + t.name + ".");
   } else if (hit) {
     if (immunityBlocks(t, "kill")) {
+      shotResult = "Your shot did not kill.";
       next = addLog(
         next,
         "A shield or Lumen Guard immunity stops the Shooter's shot; the shot is still spent (Design default D15 and D20, Nov 21 audit).",
@@ -2296,6 +2298,7 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
         publicNotices: next.publicNotices.concat(["The shot did not kill."]),
       };
     } else {
+      shotResult = "Your shot hit " + t.name + ".";
       const prev = livingPlayers(next.players).length;
       next = applyDeath(next, t.id, "a Sunmark shot");
       next = grantChargesIfMilestone(next, prev);
@@ -2305,6 +2308,7 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
       };
     }
   }
+  if (actor) next = addResult(next, actor.id, shotResult);
   return next;
 }
 
@@ -2314,9 +2318,24 @@ function resolveLumination(state: GameState): GameState {
   for (const a of acts) {
     const actor = playerById(next.players, a.playerId);
     if (!actor || !actor.alive) continue;
-    if (actor.failsafeCancelled && (a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0)) {
+    const dayAbility = a.label.indexOf("Syndic invite") >= 0 || a.label.toLowerCase().indexOf("summon") >= 0 || a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0;
+    if (actor.failsafeCancelled && dayAbility) {
       next = addLog(next, actor.name + "'s day ability was cancelled.");
       if (a.label.indexOf("Red Scar") >= 0 && !a.skip && dd(next, "D48")) next = addResult(next, actor.id, "Your kill failed.");
+      continue;
+    }
+    if (a.label.indexOf("Syndic invite") >= 0) {
+      if (!a.skip) {
+        for (const tid of a.targets) {
+          const already = next.results.some((r: ResultMsg) => r.playerId === tid && r.round === next.round && r.text.indexOf("The Syndic has invited you") === 0);
+          if (!already) next = inviteToSyndicate(next, actor, tid as string);
+        }
+      }
+      continue;
+    }
+    if (a.label.toLowerCase().indexOf("summon") >= 0 && !a.skip && a.targets.length === 2) {
+      next = { ...next, summonedIds: a.targets.slice() };
+      next = addResult(next, actor.id, "You summoned " + a.targets.map((id: string) => nameOfFrom(next, id)).join(" and ") + ".");
       continue;
     }
     if (a.label.indexOf("Sunmark") >= 0) {
@@ -2345,6 +2364,7 @@ function resolveLumination(state: GameState): GameState {
       const prev = livingPlayers(next.players).length;
       next = applyDeath(next, t.id, "a secret day kill");
       next = grantChargesIfMilestone(next, prev);
+      next = addResult(next, actor.id, "Your day kill landed.");
     }
   }
   const dawnNotices = next.pendingLastVision ? next.publicNotices.concat([next.pendingLastVision]) : next.publicNotices;
@@ -2749,11 +2769,7 @@ function submitPlayerAction(prev: GameState, p: Player, label: string, targets: 
       players: next.players.map((x: Player) => (x.id === p.id ? { ...x, charges: Math.max(0, x.charges - 1), usedAtDeaths: next.deathCount || 0 } : x)),
     };
   }
-  // Bug fix (Nov 21 audit): the summon form submits "Necroreclaimer summon" (lower-case), which never matched "Summon",
-  // so summons were never recorded (no locked ballots, no 3-vote bundle, no summon chat).
-  if (label.toLowerCase().indexOf("summon") >= 0 && targets.length === 2) {
-    next = { ...next, summonedIds: targets.slice() };
-  }
+  // A day summon is only recorded here. It takes effect when the day is resolved, with the other day actions.
   if (label.indexOf("Sunmark last shot") >= 0 && targets[0] && !skip) {
     next = applySunmarkShot(next, p.id, targets[0] as string);
   }

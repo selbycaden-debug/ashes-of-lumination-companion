@@ -858,7 +858,10 @@ function Recap({ recap, gm = false }) {
 
 function PhaseBar({ state, act }) {
  const manualDawn = state.phase === "dawnAccord" && !state.settings?.automate;
- const label = state.phase === "setup" ? "Begin Ash Fall" : state.phase === "ashFall" ? (state.nightOfPeace ? "Resolve the night of peace" : "Resolve night") : state.phase === "lumination" ? "Resolve Lumination" : state.phase === "dawnAccord" ? "Resolve the Dawn Accord" : "Game over";
+ const label = state.phase === "setup" ? "Begin Ash Fall" : state.phase === "ashFall" ? (state.nightOfPeace ? "Resolve the night of peace" : "Resolve night") : state.phase === "lumination" ? "Resolve day actions" : state.phase === "dawnAccord" ? "Resolve the Dawn Accord" : "Game over";
+ const dayLabel = state.phase === "lumination" && state.dayProgress?.expected > 0
+  ? `Resolve day actions (${state.dayProgress.received} of ${state.dayProgress.expected} in)`
+  : label;
  const needSoul = state.phase === "setup" && state.soulboundRequired && !state.soulboundPlaced;
  return (
  <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
@@ -874,6 +877,12 @@ function PhaseBar({ state, act }) {
  {state.phase === "ashFall" && state.nightProgress && (
  <p className="text-sm" data-testid="night-progress">{state.nightProgress.received} of {state.nightProgress.expected} actions in</p>
  )}
+ {state.phase === "lumination" && state.dayProgress?.expected > 0 && (
+ <p className="text-sm" data-testid="day-progress">{state.dayProgress.received} of {state.dayProgress.expected} day actions in</p>
+ )}
+ {state.phase === "lumination" && state.dayProgress && state.dayProgress.received < state.dayProgress.expected && (
+ <p className="text-sm" data-testid="day-unresolved">{state.dayProgress.expected - state.dayProgress.received} day {state.dayProgress.expected - state.dayProgress.received === 1 ? "action is" : "actions are"} still out. Nothing is applied until you resolve the day.</p>
+ )}
  {state.voteProgress && (
  <p className="vote-progress" data-testid="vote-progress">{state.voteProgress.voted} of {state.voteProgress.eligible} voted</p>
  )}
@@ -883,7 +892,7 @@ function PhaseBar({ state, act }) {
  {state.phase !== "ended" && <EndGame state={state} act={act} />}
  {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && !manualDawn && (
  <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve" })}>
- {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : label}
+ {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : dayLabel}
  </button>
  )}
  {state.block?.type === "coin" && (
@@ -1714,7 +1723,7 @@ const PHASE_HELP = {
  },
  lumination: {
  generic: false,
- text: "Lumination is just the time players talk to one another in person. People may get up and talk to others privately or in groups.",
+ text: "Lumination is just the time players talk to one another in person. People may get up and talk to others privately or in groups. Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day.",
  },
  dawnAccord: {
  generic: false,
