@@ -1562,6 +1562,15 @@ function RulebookButton({ state }) {
 
 function Rulebook({ state, onClose }) {
  const book = state.rulebook || {};
+ const [phases, setPhases] = useState(null);
+ useEffect(() => {
+  let stop = false;
+  fetch("/api/briefing")
+   .then((res) => res.json())
+   .then((body) => { if (!stop) setPhases(body.phases || []); })
+   .catch(() => { if (!stop) setPhases([]); });
+  return () => { stop = true; };
+ }, []);
  const goals = [];
  for (const goal of book.goals || []) {
  const last = goals[goals.length - 1];
@@ -1570,11 +1579,24 @@ function Rulebook({ state, onClose }) {
  }
  return (
  <div className="fixed inset-0 z-20 overflow-auto p-4" data-testid="rulebook">
- <div className="mx-auto grid max-w-3xl gap-4">
+ <div className="mx-auto grid max-w-3xl gap-4 pb-8">
  <div className="flex items-center justify-between gap-3">
  <h2 className="serif text-3xl">Player rulebook</h2>
  <button className="tap underline" onClick={onClose}>Close</button>
  </div>
+ <section className="panel p-4" data-testid="rulebook-phases">
+ <h3 className="serif text-2xl">Phases</h3>
+ {phases === null && <p className="mt-2 text-sm">Pulling the phase guide…</p>}
+ {phases && phases.length === 0 && <p className="mt-2 text-sm">The phase guide did not load.</p>}
+ {(phases || []).map((step) => (
+ <article key={step.id} className="rulebook-phase" data-testid={`phase-${step.id}`}>
+ <h4 className="serif text-xl">{step.title}</h4>
+ <ul>
+ {(step.points || []).map((point) => <li key={point}>{point}</li>)}
+ </ul>
+ </article>
+ ))}
+ </section>
  <p className="text-lg" data-testid="rulebook-headline">{book.headline}</p>
  <p className="text-sm">{book.note}</p>
  <section className="panel p-4">

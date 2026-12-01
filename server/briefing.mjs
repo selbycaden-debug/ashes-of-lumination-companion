@@ -5,6 +5,7 @@ import { ROLES } from "../sim/dist/engine.js";
 
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../briefing/how-to-play.json");
 const TEAM_ORDER = ["Lumen", "Ashen", "Unaligned"];
+export const PHASE_GUIDE_IDS = ["round", "ash-fall", "lumination", "dawn"];
 
 function roleById(id) {
   return ROLES.find((role) => role.id === id) || null;
@@ -47,6 +48,7 @@ export function loadBriefing() {
   if (typeof raw.rolesNote === "string" && raw.rolesNote) todos.push({ step: "Roles", text: raw.rolesNote });
   return {
     steps,
+    phases: PHASE_GUIDE_IDS.map((id) => steps.find((step) => step.id === id)).filter(Boolean),
     roles,
     teams: TEAM_ORDER,
     rolesNote: raw.rolesNote || "",

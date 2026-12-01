@@ -845,6 +845,11 @@ body {
   .gm-root .panel { margin-left: 0; margin-right: 0; }
 }
 
+.rulebook-phase { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rulebook-phase h4 { margin: 0 0 8px; }
+.rulebook-phase ul { margin: 0; padding: 0 0 0 1.1em; }
+.rulebook-phase li { margin: 0 0 8px; font-size: 17px; line-height: 1.45; }
+
 .briefing {
   height: 100dvh;
   display: flex;

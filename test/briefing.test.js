@@ -35,6 +35,10 @@ test("the how-to-play copy teaches players from the rulebook, and needs no table
     assert.match(body.steps.find((step) => step.id === "dawn").points[0], /Nominations happen only in the Dawn Accord/);
     assert.equal(JSON.stringify(body.steps).includes("public statement"), false);
     assert.equal(body.todos.length, 0);
+    assert.deepEqual(body.phases.map((step) => step.id), ["round", "ash-fall", "lumination", "dawn"]);
+    assert.deepEqual(body.phases[2].points, lumination.points);
+    assert.equal(JSON.stringify(body.phases[2]).includes("statement"), false);
+    assert.equal(JSON.stringify(body.phases[2]).includes("nominat"), false);
     const tyrant = body.roles.find((role) => role.id === "the-ashen-tyrant");
     assert.equal(tyrant.portrait, "/portraits/the-ashen-tyrant.webp");
     assert.match(tyrant.when, /Ash Fall/);
