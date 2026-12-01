@@ -1,0 +1,158 @@
+{
+  "groups": [
+    {
+      "id": "teams",
+      "title": "Teams",
+      "entries": [
+        {
+          "id": "ashen",
+          "name": "Ashen",
+          "text": "The Ashen are the evil team. They know each other from the start.",
+          "more": "They win if the living Ashen reach parity with everyone else still alive, if every Lumen is dead, or if the Ashen Child is executed at the Dawn Accord. After a Shadow Blade takeover, parity and the all-Lumen-dead win no longer apply."
+        },
+        {
+          "id": "lumen",
+          "name": "Lumen",
+          "text": "The Lumen are the good team.",
+          "more": "They win when every Ashen and the Shadow Blade are eliminated. Killing the last Ashen is not enough while the Shadow Blade is still alive. After a takeover, killing the active Shadow Blade wins for the Lumen immediately."
+        },
+        {
+          "id": "ashen-tyrant",
+          "name": "The Ashen Tyrant",
+          "mark": ["The Ashen Tyrant", "Ashen Tyrant"],
+          "text": "The Ashen Tyrant is always in the game and may kill from the very first Ash Fall.",
+          "more": "When the Tyrant dies, that nightly kill passes to the next living heir. If the kill can no longer pass, the Lumen win."
+        },
+        {
+          "id": "unaligned",
+          "name": "Unaligned",
+          "text": "Unaligned players are on no team. They have their own goals. The Syndic and the Shadow Blade are Unaligned."
+        }
+      ]
+    },
+    {
+      "id": "phases",
+      "title": "Phases",
+      "entries": [
+        {
+          "id": "ash-fall",
+          "name": "Ash Fall",
+          "mark": ["Ash Fall"],
+          "text": "Ash Fall is the night. Night abilities are sent privately to the GM, and the Ashen Tyrant may kill from the very first Ash Fall."
+        },
+        {
+          "id": "dawn-accord",
+          "name": "Dawn Accord",
+          "mark": ["Dawn Accord", "The Dawn Accord"],
+          "text": "The Dawn Accord is the nomination and voting phase. Nominations happen only here.",
+          "more": "The three players with the most nominations go on the ballot. A tie for third puts all of them on. Then there is a public vote to execute one of them. The most votes wins, and a tie means nobody is executed."
+        },
+        {
+          "id": "execution",
+          "name": "Execution",
+          "mark": ["Execution", "executed"],
+          "text": "Execution means being voted out at the Dawn Accord."
+        },
+        {
+          "id": "lumination",
+          "name": "Lumination",
+          "mark": ["Lumination"],
+          "text": "Lumination is the time players talk to one another in person. People may get up and talk to others privately or in groups."
+        },
+        {
+          "id": "nomination",
+          "name": "Nomination",
+          "mark": ["nomination", "nominations"],
+          "text": "A nomination names someone for the ballot. Each living player makes one nomination, and only during the Dawn Accord. Dead players do not nominate.",
+          "more": "The Voice of the Accord's nomination counts as 2. A Necroreclaimer who summoned that day counts as 3."
+        }
+      ]
+    },
+    {
+      "id": "conditions",
+      "title": "Conditions",
+      "entries": [
+        {
+          "id": "ash-touched",
+          "name": "Ash Touched",
+          "mark": ["Ash Touched"],
+          "text": "One secret player, chosen at the start, keeps it all game and doesn't know it. Any information they receive may be true or false.",
+          "more": "It is not a team. It doesn't stop non-information abilities."
+        },
+        {
+          "id": "mire-touched",
+          "name": "Mire Touched",
+          "mark": ["Mire Touched"],
+          "text": "Mire Touched is poison. The poisoned player gets false information. Poison doesn't disable non-information abilities.",
+          "more": "It lasts until the end of the next Dawn Accord. Poisoned 3 times total in a game, you die at the next Ash Fall. A shield stops the death but not the poison. The Watching Eye can cure it."
+        },
+        {
+          "id": "shielded",
+          "name": "Shielded",
+          "mark": ["Shielded", "shield"],
+          "text": "A shielded player cannot die during that Ash Fall or the following Lumination. Then the shield is gone.",
+          "more": "A shield does not stop an execution, and it does not stop poison from landing. It does stop the death from three poisons until a night when the player is not protected."
+        },
+        {
+          "id": "soulbound",
+          "name": "Soulbound",
+          "mark": ["Soulbound"],
+          "text": "Soulbound links two players. If one dies, both die, at the same moment. They do not know they are bound, or who their partner is.",
+          "more": "Every game that starts with 10 or more players has a Soulbound pair. A shield can save the partner, except when one of them is executed."
+        }
+      ]
+    },
+    {
+      "id": "other",
+      "title": "Other",
+      "entries": [
+        {
+          "id": "active-shadow-blade",
+          "name": "Active Shadow Blade",
+          "mark": ["active Shadow Blade", "Shadow Blade"],
+          "text": "The Shadow Blade becomes active the moment the Ashen Tyrant dies, and takes over the Tyrant's kill. The takeover is secret.",
+          "more": "Killing the active Shadow Blade is an immediate Lumen win. The Shadow Blade wins only alone, as the last one standing. Former Ashen do not share that win."
+        },
+        {
+          "id": "gm",
+          "name": "GM",
+          "text": "The GM runs the game through the companion app."
+        },
+        {
+          "id": "masked",
+          "name": "Masked role",
+          "mark": ["masked"],
+          "text": "To the Ashen Mind, a masked role looks like a believable false Lumen role. There is no label that it is masked, and that false role can change between rounds.",
+          "more": "The masked roles are the Civic Luminary, the Watching Eye, the Sunmark Shooter, the Foresight Elder, the Vitality Overseer, the Failsafe, and the Shadow Blade."
+        },
+        {
+          "id": "night-of-peace",
+          "name": "Night of peace",
+          "mark": ["night of peace"],
+          "text": "A night of peace is one Ash Fall with no inherited kill, after the Tyrant's kill passes to someone new.",
+          "more": "The new holder first kills on the Ash Fall after that night. Only the inherited kill waits. Other kills, including a converted Paradox's own kill, still happen."
+        },
+        {
+          "id": "recharge",
+          "name": "Recharge",
+          "text": "The Red Scar, the Self Known, the Sunmark Shooter, and the Necroreclaimer start with one use. After it is spent, it comes back only when 5 more players have died.",
+          "more": "A role holds at most one use. Every death counts. At most one use per Lumination. The use is spent even if it misses or is stopped."
+        },
+        {
+          "id": "remnant",
+          "name": "Remnants of the Vanished",
+          "mark": ["Remnants of the Vanished"],
+          "text": "Remnants of the Vanished are dead players. They stay in the game. They may talk and help their team, but they may not reveal their role or their alignment, and they lose their abilities.",
+          "more": "A dead player keeps one final vote for a later Dawn Accord and does not nominate. Only the first three dead votes count in each Dawn Accord."
+        },
+        {
+          "id": "succession",
+          "name": "Succession",
+          "mark": ["succession"],
+          "text": "When the Ashen Tyrant dies, the nightly kill passes to the first living heir: the Shadow Blade, then the Red Scar, then the Ashen Mirebane, then the Echo Thief.",
+          "more": "If the Shadow Blade does not take the kill, it can pass at most twice. If no heir is alive, or both passes are used up, the Lumen win."
+        }
+      ]
+    }
+  ]
+}
