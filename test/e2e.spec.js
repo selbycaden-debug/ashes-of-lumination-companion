@@ -582,3 +582,36 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await expect(player.locator("main")).toHaveClass(/theme-light/);
   await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue-light.png" });
 });
+
+test("the how to play briefing stands alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("how-to-play")).toBeVisible();
+  await page.goto("/how-to-play");
+  await expect(page.getByTestId("briefing-title")).toHaveText("The story setup");
+  await expect(page.getByTestId("briefing-indicator")).toHaveText("1 of 9");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-setup.png" });
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("briefing-title")).toHaveText("Goal and how you win");
+  await page.getByTestId("briefing-next").click();
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("Ash Fall");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-ash-fall.png" });
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("Lumination");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-lumination.png" });
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("The Dawn Accord");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-dawn.png" });
+  await page.getByTestId("briefing-roles").click();
+  await expect(page.getByTestId("role-card")).toHaveCount(26);
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-roles.png" });
+  await page.getByTestId("role-card").first().click();
+  await expect(page.getByTestId("role-detail")).toBeVisible();
+  await page.getByTestId("role-next").click();
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-role.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/how-to-play");
+  await expect(page.getByTestId("briefing-title")).toBeVisible();
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-phone.png" });
+});

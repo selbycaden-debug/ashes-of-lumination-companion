@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { finishedRecord, freshTable, reduce, viewFor } from "./table.mjs";
 import { applyStory, ensureStory, storyView } from "./story.mjs";
+import { loadBriefing } from "./briefing.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -237,6 +238,10 @@ export function start(port = 0) {
   async function route(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/health") {
       send(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/briefing") {
+      send(res, 200, loadBriefing());
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/games") {

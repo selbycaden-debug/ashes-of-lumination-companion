@@ -1,0 +1,307 @@
+{
+  "rolesNote": "TODO: The role list does not split “when it acts” from “limits” into their own fields. Both are in each role’s ability text.",
+  "steps": [
+    {
+      "id": "setup",
+      "title": "The story setup",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "story/portal-arc.json",
+          "text": "In the beginning, the world was a balance of light and shadow. The Lumen, a wise and radiant people, stood as the guardians of harmony, their magic a beacon against the dark."
+        },
+        {
+          "kind": "quote",
+          "source": "story/portal-arc.json",
+          "text": "The Ashen, ruthless, bloodthirsty, poured through the night, and with every Lumen they took, their power grew. By day, they wore Lumen faces—disguised, deceitful, hiding among friends. By night, they struck, growing stronger, until all Lumen fall, and the world is theirs."
+        },
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "The Ashen Tyrant is always in the game."
+        },
+        {
+          "kind": "rulebook-note"
+        },
+        {
+          "kind": "role-short",
+          "roleId": "the-syndic"
+        },
+        {
+          "kind": "role-short",
+          "roleId": "the-luminary-paradox"
+        },
+        {
+          "kind": "role-short",
+          "roleId": "the-shadow-blade"
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The Portal Arc prologue does not mention the Syndic, the Unaligned, or the Paradox. The Luminary Paradox is on the Lumen team in the role list. The Syndic and the Shadow Blade are the two Unaligned roles. There is no separate faction overview beyond those cards."
+        }
+      ]
+    },
+    {
+      "id": "goal",
+      "title": "Goal and how you win",
+      "blocks": [
+        {
+          "kind": "rulebook-headline"
+        },
+        {
+          "kind": "rulebook-goals"
+        },
+        {
+          "kind": "role-short",
+          "roleId": "the-ashen-child"
+        },
+        {
+          "kind": "role-short",
+          "roleId": "the-civic-luminary"
+        },
+        {
+          "kind": "role-excerpt",
+          "roleId": "the-shadow-blade",
+          "text": "Killing the active Shadow Blade is an immediate Lumen victory."
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The rulebook lists these win lines side by side. It does not say which one to teach before the others, beyond the headline that killing the Ashen Tyrant is always the main goal."
+        }
+      ]
+    },
+    {
+      "id": "round",
+      "title": "How a round flows",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Begin Ash Fall (first night if still in setup)."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Players who have no action may be omitted."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Resolve the night."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Resolve the day and move to the Dawn Accord."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Each living player makes one nomination on their screen."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Most votes wins. A tie means no execution."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Close the Dawn Accord (and check the Civic Luminary win, including nights with no execution)."
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The rule notes list these procedures in order. They do not contain one player-facing paragraph that names a whole round."
+        }
+      ]
+    },
+    {
+      "id": "ash-fall",
+      "title": "Ash Fall",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Begin Ash Fall (first night if still in setup)."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Players who have no action may be omitted."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Resolve the night."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "Ash Fall is resolved. Lumination begins."
+        },
+        {
+          "kind": "roles-where",
+          "field": "ash",
+          "not": "none",
+          "label": "Ash Fall, from the role cards:"
+        }
+      ]
+    },
+    {
+      "id": "lumination",
+      "title": "Lumination",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Resolve the day and move to the Dawn Accord."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "Ash Fall is resolved. Lumination begins."
+        },
+        {
+          "kind": "roles-where",
+          "field": "day",
+          "not": "none",
+          "label": "Lumination, from the role cards:"
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The harness says Apply daytime `actions`. It does not have a separate paragraph of what the day is for, beyond resolving it and moving to the Dawn Accord."
+        }
+      ]
+    },
+    {
+      "id": "dawn",
+      "title": "The Dawn Accord",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Each living player makes one nomination on their screen. The GM sees the tally and can still override the ballot by hand."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "The top 3 nominees go on the ballot. If several players tie for the last seat, they all go on"
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "“No execution” is added only if fewer than 3 unique living players were nominated."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Most votes wins. A tie means no execution. Voice of the Accord nomination and vote each count as 2."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "A unique nominee with the most votes is executed. A tie, or a unique lead for “No execution,” means no execution."
+        },
+        {
+          "kind": "quote",
+          "source": "sim/HOW-TO-RUN.md",
+          "text": "Dead players do not nominate."
+        },
+        {
+          "kind": "role-short",
+          "roleId": "voice-of-the-accord"
+        }
+      ]
+    },
+    {
+      "id": "death",
+      "title": "Death and remnants",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "You are a Remnant of the Vanished."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "Your role card stays private. You may not reveal your role. You may still make public statements and help your team."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "No abilities. Action boards are closed."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "Caden: dead players keep one final Dawn Accord vote and cannot reveal their role. Only the first 3 dead votes count each Accord (Caden, Nov 18)."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "dead players do not nominate."
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The rules do not say the table is shown a remnant portrait when someone dies. The dead player's own screen keeps the role card private."
+        }
+      ]
+    },
+    {
+      "id": "etiquette",
+      "title": "Table etiquette",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Never show your phone to other players."
+        },
+        {
+          "kind": "quote",
+          "source": "local-render/canvas-source.tsx",
+          "text": "You may not reveal your role."
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: No other table-etiquette paragraph is in the rule notes."
+        }
+      ]
+    },
+    {
+      "id": "phone",
+      "title": "The app on your phone",
+      "blocks": [
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Room code"
+        },
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Name at the table"
+        },
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Hold to see your role"
+        },
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Only you can read this. It stays with your seat if the phone refreshes."
+        },
+        {
+          "kind": "quote",
+          "source": "src/App.jsx",
+          "text": "Never show your phone to other players."
+        },
+        {
+          "kind": "todo",
+          "text": "TODO: The repo does not contain a written phone manual beyond these labels. The player screen has Role, Act, Chat, and Notes."
+        }
+      ]
+    }
+  ]
+}

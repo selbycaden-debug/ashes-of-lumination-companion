@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Arch, Avatar, factionClass, formatClock, Fuse, RoleHero, Stage, TabBar } from "./theme/ui.jsx";
+import HowToPlay from "./HowToPlay.jsx";
 
 const TOKEN_KEY = "aol-seat-token";
 const SAVED_KEY = "aol-saved-seat";
@@ -167,6 +168,7 @@ function useSeat(token) {
 }
 
 export default function App() {
+ if (location.pathname === "/how-to-play" || location.pathname === "/how-to-play/") return <HowToPlay />;
  const params = new URLSearchParams(location.search);
  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || "");
  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark");
@@ -296,6 +298,7 @@ function Gate({ presetCode, onToken }) {
  </div>
  <p className="sc muted" style={{ textAlign: "center" }}>The light is going out. Take your seat.</p>
  <p className="table-rule" data-testid="phone-rule">{PHONE_RULE}</p>
+ <p style={{ textAlign: "center" }}><a data-testid="how-to-play" className="bare" href="/how-to-play">How to Play</a></p>
  <div className="mt-6 grid gap-4">
  <form className="panel grid gap-3 p-4" onSubmit={createGame}>
  <h2 className="serif text-2xl">Host the table</h2>
@@ -498,6 +501,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <h1 className="serif text-4xl">Round {state.round || "—"} · <PhaseTitle state={state} /></h1>
  </div>
  <div className="flex gap-3">
+ <a data-testid="how-to-play" className="bare" href="/how-to-play">How to Play</a>
  <button type="button" data-testid="gm-story" className="bare" onClick={() => setTab(tab === "story" ? "table" : "story")}>{tab === "story" ? "Back to the table" : "Story"}</button>
  <RulebookButton state={state} />
  <button className="bare" onClick={onLeave}>Leave</button>
