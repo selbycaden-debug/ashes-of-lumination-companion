@@ -484,3 +484,101 @@ test("the GM checklist is a reminder during Ash Fall and Lumination", async ({ b
   await gm.getByTestId("gm-checklist").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await gm.screenshot({ path: "/opt/cursor/artifacts/checklist-lumination.png" });
 });
+
+test("the GM can broadcast a story beat onto the players' phones", async ({ browser, request }) => {
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await gm.getByTestId("gm-name").fill("Caden");
+  await gm.getByTestId("create-game").click();
+  const code = (await gm.getByTestId("room-code").innerText()).trim();
+  const playerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const player = await playerContext.newPage();
+  await player.goto(`/?room=${code}`);
+  await player.getByTestId("join-name").fill("Ava");
+  await player.getByTestId("join-submit").click();
+  for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
+    expect((await request.post(`/api/games/${code}/join`, { data: { name } })).ok()).toBeTruthy();
+  }
+  await expect(gm.getByTestId("seat-list").locator("li")).toHaveCount(5);
+  await gm.getByTestId("deal").click();
+  await gm.getByTestId("gm-story").click();
+  await expect(gm.getByTestId("story-beat-prologue")).toBeVisible();
+  await gm.evaluate(() => document.fonts.ready);
+  const selected = await gm.getByTestId("story-beat-prologue").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(selected).toBe("rgb(201, 168, 90)");
+  const panelTitle = await gm.locator(".story-panel-title").evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(panelTitle).toMatch(/Cinzel/);
+  await gm.getByTestId("story-panel").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await gm.screenshot({ path: "/opt/cursor/artifacts/story-gm-panel.png" });
+
+  async function pushBeat(id) {
+    const beat = gm.getByTestId(`story-beat-${id}`);
+    await beat.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await beat.click();
+    const button = gm.getByTestId("story-push");
+    await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await button.click();
+  }
+
+  await pushBeat("prologue");
+  await expect(player.getByTestId("story-lock")).toBeVisible();
+  await expect(player.getByTestId("story-lock").locator("button")).toHaveCount(0);
+  await expect(player.getByTestId("story-title")).toHaveText(/Beginning/i);
+  await expect(player.getByTestId("story-logo")).toHaveAttribute("src", /logo-640\.webp/);
+  await player.evaluate(async () => {
+    await document.fonts.load('600 32px Cinzel');
+    await document.fonts.load('400 20px "Cormorant Garamond"');
+    await document.fonts.load('400 12px "Marcellus SC"');
+  });
+  const titleFont = await player.getByTestId("story-title").evaluate((el) => getComputedStyle(el).fontFamily);
+  const bodyFont = await player.locator(".story-body p").first().evaluate((el) => getComputedStyle(el).fontFamily);
+  const labelFont = await player.locator(".story-kicker").first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(titleFont).toMatch(/Cinzel/);
+  expect(bodyFont).toMatch(/Cormorant Garamond/);
+  expect(labelFont).toMatch(/Marcellus SC/);
+  expect(await player.evaluate(() => document.fonts.check('600 32px Cinzel'))).toBe(true);
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue.png" });
+  await player.locator(".story-sheet").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const ending = player.getByText(/too late/);
+  await expect(ending).toBeVisible();
+  const endBox = await ending.boundingBox();
+  const holdBox = await player.getByTestId("story-hold").boundingBox();
+  expect(endBox.y + endBox.height).toBeLessThanOrEqual(holdBox.y + 1);
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue-bottom.png" });
+
+  await pushBeat("night-1");
+  await gm.locator(".story-pronoun", { hasText: "Ava" }).locator("select").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.locator(".story-pronoun", { hasText: "Ava" }).locator("select").selectOption("she");
+  const fallen = gm.getByTestId("story-fallen");
+  await fallen.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const label = (await fallen.locator("option").allInnerTexts()).find((item) => item.startsWith("Ava"));
+  await fallen.selectOption({ label });
+  await gm.getByTestId("story-push").click();
+  await expect(player.getByTestId("story-fallen-name")).toHaveText("Ava");
+  await expect(player.getByTestId("story-remnant")).toBeVisible();
+  await expect(player.getByTestId("story-lock")).toContainText("She stirred");
+  await expect(player.getByTestId("story-lock")).toContainText("[MISSING WORDS, see Q1]");
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-night-1.png" });
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-phone.png" });
+
+  for (const [id, file, title] of [
+    ["ending-lumen", "story-ending-lumen.png", "Lumen Victory"],
+    ["ending-ashen", "story-ending-ashen.png", "Ashen Victory"],
+    ["ending-syndic", "story-ending-syndic.png", "Syndic Victory"],
+  ]) {
+    await pushBeat(id);
+    await expect(player.getByTestId("story-title")).toHaveText(new RegExp(title, "i"));
+    await player.screenshot({ path: `/opt/cursor/artifacts/${file}` });
+  }
+
+  await gm.getByTestId("story-release").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await gm.getByTestId("story-release").click();
+  await expect(player.getByTestId("story-lock")).toHaveCount(0);
+  await player.getByTestId("theme-toggle").click();
+  await expect(player.locator("main")).toHaveClass(/theme-light/);
+  await pushBeat("prologue");
+  await expect(player.getByTestId("story-lock")).toBeVisible();
+  await expect(player.locator("main")).toHaveClass(/theme-light/);
+  await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue-light.png" });
+});

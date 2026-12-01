@@ -337,6 +337,155 @@ function Banner({ error, connected }) {
  );
 }
 
+function storySrc(src) {
+ if (!src) return "";
+ return src.includes("?") ? src : `${src}?v=${ASSET_VERSION}`;
+}
+
+function StoryPieces({ text, name }) {
+ const gap = "[MISSING WORDS, see Q1]";
+ const chunks = String(text || "").split(/(\*[^*]+\*)/g);
+ return chunks.map((chunk, index) => {
+  if (chunk.startsWith("*") && chunk.endsWith("*") && chunk.length > 2) return <em key={index}>{chunk.slice(1, -1)}</em>;
+  return <span key={index}>{markStory(chunk, name, gap)}</span>;
+ });
+}
+
+function markStory(text, name, gap) {
+ const tokens = [gap, name].filter((token) => token && text.includes(token));
+ if (!tokens.length) return text;
+ const pattern = new RegExp(tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+ const parts = [];
+ let last = 0;
+ for (const match of text.matchAll(pattern)) {
+  if (match.index > last) parts.push(text.slice(last, match.index));
+  if (match[0] === gap) parts.push(<span key={`${match.index}-gap`} className="story-gap" data-testid="story-gap">{gap}</span>);
+  else parts.push(<strong key={`${match.index}-name`}>{match[0]}</strong>);
+  last = match.index + match[0].length;
+ }
+ if (last < text.length) parts.push(text.slice(last));
+ return parts;
+}
+
+function StoryCard({ lock, preview = false }) {
+ if (!lock) return null;
+ const faction = lock.faction || "neutral";
+ return (
+ <div className={`story-lock story-${lock.kind} story-f-${faction} ${preview ? "is-preview" : ""}`} data-testid={preview ? "story-preview" : "story-lock"} role={preview ? "region" : "dialog"} aria-modal={preview ? undefined : "true"} aria-label={lock.title}>
+ <article className="story-sheet">
+ <img className="story-logo" data-testid="story-logo" src={storySrc("/logo/logo-640.webp")} alt="Ashes of Lumination" />
+ <p className="story-companion">Companion</p>
+ <p className="story-phase">{lock.phaseLine}</p>
+ {lock.kind === "prologue" && (
+ <div className="story-crests" aria-hidden="true">
+ <img src={symbolSrc("Lumen")} alt="" />
+ <img src={symbolSrc("Ashen")} alt="" />
+ <img src={symbolSrc("Unaligned")} alt="" />
+ </div>
+ )}
+ {lock.kind === "ending" && <img className="story-mark" src={symbolSrc(faction === "ashen" ? "Ashen" : faction === "syndic" ? "Unaligned" : "Lumen")} alt="" />}
+ <p className="story-kicker">{lock.kicker}</p>
+ <h2 className="story-title" data-testid="story-title">{lock.title}</h2>
+ {lock.kind === "dawn" && lock.fallen && (
+ <div className="story-fallen">
+ {lock.fallen.remnant && <img className="story-remnant" data-testid="story-remnant" src={storySrc(lock.fallen.remnant)} alt="" />}
+ <div>
+ <p className="story-kicker">Fallen in the night</p>
+ <h3 data-testid="story-fallen-name">{lock.fallen.name}</h3>
+ <p className="story-role">{lock.fallen.roleName}</p>
+ <p className="story-team"><i />{lock.fallen.team}</p>
+ <p className="story-remnant-line">Now a remnant of the vanished</p>
+ </div>
+ </div>
+ )}
+ <div className="story-body">
+ {lock.subtitle && <h3>{lock.subtitle}</h3>}
+ {(lock.kind === "dawn") && <h3>What the village found</h3>}
+ {(lock.paragraphs || []).map((paragraph, index) => (
+ <p key={index}><StoryPieces text={paragraph} name={lock.fallen?.name || ""} /></p>
+ ))}
+ {lock.company?.length > 0 && (
+ <>
+ <h3 className="story-company-label">{lock.companyLabel}</h3>
+ <ul className="story-company">
+ {lock.company.map((person) => (
+ <li key={person.name}>
+ {person.remnant && <img src={storySrc(person.remnant)} alt="" />}
+ <span>{person.name}</span>
+ </li>
+ ))}
+ </ul>
+ </>
+ )}
+ </div>
+ </article>
+ <p className="story-hold" data-testid="story-hold">{preview ? "Private preview. Players cannot see this yet." : "The GM is holding this beat."}</p>
+ </div>
+ );
+}
+
+function StoryPanel({ state, act }) {
+ const story = state.story;
+ const [beatId, setBeatId] = useState("");
+ const [fallen, setFallen] = useState("");
+ if (!story) return null;
+ const beat = story.beats.find((item) => item.id === beatId) || story.beats[0];
+ const fallenId = fallen || story.recentDeathId || story.cast[0]?.id || "";
+ function send(type) {
+  if (!beat) return;
+  act({ type, beatId: beat.id, playerId: beat.kind === "dawn" ? fallenId : "" });
+ }
+ return (
+ <section className="panel story-gm" data-testid="story-panel">
+ <h2 className="story-panel-title">Story</h2>
+ <p className="text-sm">Preview stays on this screen. Push sends the beat to every player and holds them until you release it. The round stays where it is.</p>
+ {story.errors?.length > 0 && story.errors.map((error) => <p key={error} className="warn">{error}</p>)}
+ <label className="grid gap-1 text-sm">
+ Arc
+ <select data-testid="story-arc" value={story.arcId} onChange={(event) => act({ type: "story-arc", arcId: event.target.value })}>
+ {story.arcs.map((arc) => <option key={arc.id} value={arc.id}>{arc.title}</option>)}
+ </select>
+ </label>
+ <ul className="story-beats" data-testid="story-beats">
+ {story.beats.map((item) => (
+ <li key={item.id}>
+ <button type="button" data-testid={`story-beat-${item.id}`} className={beat?.id === item.id ? "on" : ""} onClick={() => setBeatId(item.id)}>{item.title}</button>
+ </li>
+ ))}
+ </ul>
+ {beat?.kind === "dawn" && (
+ <label className="grid gap-1 text-sm">
+ Fallen player
+ <select data-testid="story-fallen" value={fallenId} onChange={(event) => setFallen(event.target.value)}>
+ {story.cast.map((person) => <option key={person.id} value={person.id}>{person.name}{person.alive ? "" : " · fallen"} · {person.roleName}</option>)}
+ </select>
+ </label>
+ )}
+ {story.cast.length > 0 && (
+ <div className="grid gap-2">
+ <h3 className="serif text-xl">Pronouns</h3>
+ {story.cast.map((person) => (
+ <label key={person.id} className="story-pronoun">
+ <span>{person.name}</span>
+ <select data-testid={`pronoun-${person.id}`} value={person.pronoun || "they"} onChange={(event) => act({ type: "story-pronoun", playerId: person.id, pronoun: event.target.value })}>
+ <option value="they">they</option>
+ <option value="he">he</option>
+ <option value="she">she</option>
+ </select>
+ </label>
+ ))}
+ </div>
+ )}
+ <div className="grid gap-2">
+ <button type="button" data-testid="story-preview-btn" className="tap rounded-sm border" onClick={() => send("story-preview")} disabled={!beat}>Preview</button>
+ <button type="button" data-testid="story-push" className="btn" onClick={() => send("story-push")} disabled={!beat || (beat.kind === "dawn" && !fallenId)}>Push to players</button>
+ {story.active && <button type="button" data-testid="story-release" className="tap rounded-sm border" onClick={() => act({ type: "story-release" })}>Release</button>}
+ </div>
+ {story.preview && <StoryCard lock={story.preview} preview />}
+ </section>
+ );
+}
+
 function GmScreen({ state, act, error, connected, onLeave }) {
  const [tab, setTab] = useState("table");
  const link = `${location.origin}/?room=${state.code || ""}`;
@@ -349,10 +498,14 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  <h1 className="serif text-4xl">Round {state.round || "—"} · <PhaseTitle state={state} /></h1>
  </div>
  <div className="flex gap-3">
+ <button type="button" data-testid="gm-story" className="bare" onClick={() => setTab(tab === "story" ? "table" : "story")}>{tab === "story" ? "Back to the table" : "Story"}</button>
  <RulebookButton state={state} />
  <button className="bare" onClick={onLeave}>Leave</button>
  </div>
  </header>
+ {state.story?.active && tab !== "story" && (
+ <p className="table-rule">A story beat is on the table. <button type="button" data-testid="story-release" className="bare" onClick={() => act({ type: "story-release" })}>Release</button></p>
+ )}
  {state.phase === "ended" && state.recap ? (
  <>
  <Recap recap={state.recap} gm />
@@ -360,7 +513,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  </>
  ) : (
  <>
- {!state.dealt && tab !== "roles" && tab !== "history" && <Lobby state={state} act={act} link={link} />}
+ {!state.dealt && tab !== "roles" && tab !== "history" && tab !== "story" && <Lobby state={state} act={act} link={link} />}
  {!state.dealt && (
  <div className="flex gap-3 px-4">
  <button type="button" data-testid="gm-roles" className="bare" onClick={() => setTab(tab === "roles" ? "table" : "roles")}>{tab === "roles" ? "Back to the table" : "All roles"}</button>
@@ -369,6 +522,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  )}
  {!state.dealt && tab === "roles" && <Catalogue roles={state.catalogue} />}
  {!state.dealt && tab === "history" && <GameHistory rows={state.history} />}
+ {!state.dealt && tab === "story" && <StoryPanel state={state} act={act} />}
  {state.dealt && (
  <>
  <PhaseClock state={state} act={act} />
@@ -400,6 +554,7 @@ function GmScreen({ state, act, error, connected, onLeave }) {
  {tab === "log" && <GmLog state={state} />}
  {tab === "voting" && <Voting state={state} act={act} />}
  {tab === "history" && <GameHistory rows={state.history} />}
+ {tab === "story" && <StoryPanel state={state} act={act} />}
  </div>
  <aside className="gm-side">
  <section className="panel">
@@ -1051,6 +1206,7 @@ function GmLog({ state }) {
 
 function PlayerScreen({ state, act, error, connected, onLeave, theme, onTheme }) {
  const [tab, setTab] = useState("role");
+ if (state.storyLock) return <StoryCard lock={state.storyLock} />;
  const you = state.you;
  const tabs = [
  { id: "role", label: "Role" },
