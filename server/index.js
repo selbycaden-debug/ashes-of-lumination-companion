@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { finishedRecord, freshTable, reduce, viewFor } from "./table.mjs";
+import { applyStory, ensureStory, storyView } from "./story.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -32,6 +33,7 @@ function save(db) {
       chats: game.chats || [],
       statements: game.statements || [],
       seq: game.seq || 1,
+      story: game.story || null,
       engine: game.engine,
     };
   }
@@ -116,9 +118,13 @@ export function start(port = 0) {
 
   function present(game, viewer) {
     const view = viewFor(game.engine, viewer, { code: game.code, chats: game.chats || [], statements: game.statements || [] });
+    const story = storyView(game, viewer);
     if (viewer.kind === "gm") {
       view.presence = presenceFor(game);
       view.history = (db.history || []).filter((row) => row.gmToken === game.gmToken).map(({ gmToken, ...rest }) => rest);
+      view.story = story.story;
+    } else {
+      view.storyLock = story.storyLock;
     }
     return view;
   }
@@ -155,6 +161,12 @@ export function start(port = 0) {
   }
 
   function mutate(game, action) {
+    if (typeof action.type === "string" && action.type.startsWith("story-")) {
+      applyStory(game, action);
+      persist();
+      broadcast(game);
+      return;
+    }
     if (action.type === "chat") {
       const text = String(action.text || "").trim().slice(0, 800);
       if (!text) throw new Error("Write a message.");
@@ -239,6 +251,7 @@ export function start(port = 0) {
         chats: [],
         statements: [],
         seq: 1,
+        story: { arcId: "portal-arc", pronouns: {}, active: null, preview: null },
         engine: freshTable(),
       };
       db.games[code] = game;
@@ -278,6 +291,7 @@ export function start(port = 0) {
     if (req.method === "POST" && url.pathname === "/api/action") {
       const body = await readBody(req);
       if (session.viewer.kind === "player") {
+        if (ensureStory(session.game).active) throw new Error("A story beat is on the table. Wait for the GM to release it.");
         const allowed = new Set(["submit", "vote", "notes", "chat", "invite-response"]);
         if (!allowed.has(body.type)) throw new Error("Players cannot do that.");
         body.playerId = session.viewer.playerId;

@@ -1,0 +1,138 @@
+{
+  "id": "portal-arc",
+  "title": "Portal Arc",
+  "order": 1,
+  "beats": [
+    {
+      "id": "prologue",
+      "kind": "prologue",
+      "kicker": "Portal Arc · Prologue",
+      "title": "The Beginning",
+      "phaseLine": "Phase: Prologue · Before the first night",
+      "body": "In the beginning, the world was a balance of light and shadow. The Lumen, a wise and radiant people, stood as the guardians of harmony, their magic a beacon against the dark. Deep within the sanctum of Luminar, they kept the Ashen Keystone, a crystal whispered about in legend—a relic said to open the path between worlds. For centuries, the Lumen guarded it, knowing that if misused, it would shatter the veil. But none foresaw the rise of the Whispering Harbinger. Once a trusted scholar in the Collegium of Luminar, this figure, consumed by greed, stole the Keystone. Blind to its power, the Whispering Harbinger performed a forbidden ritual—one that tore open a rift, a portal to the Ashen world. The Ashen, ruthless, bloodthirsty, poured through the night, and with every Lumen they took, their power grew. By day, they wore Lumen faces—disguised, deceitful, hiding among friends. By night, they struck, growing stronger, until all Lumen fall, and the world is theirs. But you, chosen Lumen, you are the last line of defense. You must uncover the Ashen hidden in plain sight. Trust will be your greatest ally, but so will suspicion. Only by unraveling this deception can you stop the Ashen tide before it’s too late."
+    },
+    {
+      "id": "night-1",
+      "kind": "dawn",
+      "night": 1,
+      "kicker": "Dawn Report",
+      "title": "Night One",
+      "phaseLine": "Phase: Dawn · Round 1",
+      "body": "As the village lay shrouded in a cold, restless fog, the night whispered with a strange stillness. Beneath the silvered glow of a waning moon, {name} lay in [MISSING WORDS, see Q1] the air thick with the scent of rain. But as the clock ticked past midnight, a faint scratching began on the window—like a distant plea in the dark. {They} stirred, reaching for {their} lantern, but before the flame could catch, a shadow coiled around the bed. {Their} breath caught; body grew heavy, as if a weight dragged them deeper into sleep. And when dawn’s pale fingers touched the sky, the village awoke to silence—and {name} gone. No sign of struggle, just a cold, silver mark on {their} wrist—like a shadow’s imprint. And so, as whispers spread, the Lumen knew—this was no ordinary night, and the Ashen were closer than ever."
+    },
+    {
+      "id": "night-2",
+      "kind": "dawn",
+      "night": 2,
+      "kicker": "Dawn Report",
+      "title": "Night Two",
+      "phaseLine": "Phase: Dawn · Round 2",
+      "body": "The wind died before anyone noticed, the trees frozen mid-whisper as if the world had stopped breathing.\nA tear of ashen light opened between them, and something stepped through—wrong, shifting, unseen.\nThe shadows peeled from the ground and swallowed {name} before a single sound could escape.\nBy morning, the portal was gone, leaving only a faint smear of ash and shadows that didn’t sit right."
+    },
+    {
+      "id": "night-3",
+      "kind": "dawn",
+      "night": 3,
+      "kicker": "Dawn Report",
+      "title": "Night Three",
+      "phaseLine": "Phase: Dawn · Round 3",
+      "body": "A sharp crack split the silence, like bone snapping somewhere too close to ignore.\n{name} turned—and the dark lunged, forming hands of ash that seized them before they could scream.\nThe Ashen didn’t hesitate; it tightened its grip until the air crushed from their lungs and their body went still.\nBy dawn, nothing remained but disturbed earth and a faint trail of gray dust leading nowhere."
+    },
+    {
+      "id": "night-4",
+      "kind": "dawn",
+      "night": 4,
+      "kicker": "Dawn Report",
+      "title": "Night Four",
+      "phaseLine": "Phase: Dawn · Round 4",
+      "body": "The night was thick, pressing against {name}'s skin like wet cloth.\nWithout warning, the shadows beneath their feet surged upward, coiling around them like living chains.\nThey struggled, but the Ashen held fast, dragging them into the darkness where light could not follow.\nWhen the sun rose, the clearing was empty—only a hollow echo lingered where they had screamed."
+    },
+    {
+      "id": "night-5",
+      "kind": "dawn",
+      "night": 5,
+      "kicker": "Dawn Report",
+      "title": "Night Five",
+      "phaseLine": "Phase: Dawn · Round 5",
+      "body": "Alone in the tavern {name} sits waiting to be greeted by {their} friend the bar tender. But before he could return, a scream echoed through the empty tavern as a dagger plunged into their chest, vanishing as quickly as it appeared, the Ashen was gone."
+    },
+    {
+      "id": "night-6",
+      "kind": "dawn",
+      "night": 6,
+      "kicker": "Dawn Report",
+      "title": "Night Six",
+      "phaseLine": "Phase: Dawn · Round 6",
+      "body": "The alley behind the old bakery was unusually still.\nA shadow moved, and a sharp blade caught {name} by surprise.\nThey stumbled, falling to the cobblestones as silence returned.\nBy morning, only a faint smear of crimson and a wisp of ash remained where they had been."
+    },
+    {
+      "id": "night-7",
+      "kind": "dawn",
+      "night": 7,
+      "kicker": "Dawn Report",
+      "title": "Night Seven",
+      "phaseLine": "Phase: Dawn · Round 7",
+      "body": "The watchtower stood silent against the night sky.\nA sudden snap echoed as an arrow shot from the darkness, striking before {name} could react.\nThey collapsed against the railing, the wind the only witness.\nBy morning, the tower was empty, dusted with a faint trace of ash."
+    },
+    {
+      "id": "night-8",
+      "kind": "dawn",
+      "night": 8,
+      "kicker": "Dawn Report",
+      "title": "Night Eight",
+      "phaseLine": "Phase: Dawn · Round 8",
+      "body": "The riverbank shimmered under faint moonlight.\nA ripple broke the surface, and something sharp lashed out from the water’s edge.\n{name} fell back into the shallows as the current quietly carried the moment away.\nAt dawn, only disturbed water and a thin line of ash marked the place."
+    },
+    {
+      "id": "night-9",
+      "kind": "dawn",
+      "night": 9,
+      "kicker": "Dawn Report",
+      "title": "Night Nine",
+      "phaseLine": "Phase: Dawn · Round 9",
+      "body": "The narrow canyon funneled the wind into a low, hollow howl.\nA stone above shifted—then dropped with sudden, deadly force.\n{name} looked up too late as the impact echoed through the rock walls.\nAt sunrise, the canyon was still again, with only scattered ash among the stones."
+    },
+    {
+      "id": "night-10",
+      "kind": "dawn",
+      "night": 10,
+      "kicker": "Dawn Report",
+      "title": "Night Ten",
+      "phaseLine": "Phase: Dawn · Round 10",
+      "body": "The forest path twisted deeper into darkness than it should have.\nA thin wire tightened across the path, catching {name} mid-step.\nThey fell hard as the trees seemed to lean in, watching.\nBy morning, the path was clear, save for a faint gray dust drifting in the air."
+    },
+    {
+      "id": "ending-lumen",
+      "kind": "ending",
+      "faction": "lumen",
+      "kicker": "Portal Arc · Ending",
+      "title": "Lumen Victory",
+      "subtitle": "The Lumen Prevail",
+      "companyLabel": "The Lumen who endured",
+      "phaseLine": "Phase: Game Over · The Lumen prevail",
+      "body": "As dawn breaks over the village, the once-silent streets now stir with a quiet hope. The Lumen, united by the truth they unearthed in the dark, storm the Ashen’s last hiding place. As the Whispering Harbinger stands revealed, his power falters, and in a blinding surge of light, the Ashen crumble. The world is saved, and the Lumen rebuild, their bonds stronger than ever."
+    },
+    {
+      "id": "ending-ashen",
+      "kind": "ending",
+      "faction": "ashen",
+      "kicker": "Portal Arc · Ending",
+      "title": "Ashen Victory",
+      "subtitle": "The Ashen Tide",
+      "companyLabel": "The Ashen revealed",
+      "phaseLine": "Phase: Game Over · The Ashen tide",
+      "body": "As dusk falls, a deep, suffocating shadow spreads across the land. The Lumen, exhausted by their fruitless search, fall one by one, consumed by the Ashen tide. In the dead of night, the last Lumen warrior fades, and the Ashen walk freely, their victory sealed in darkness, as the world falls beneath their grasp."
+    },
+    {
+      "id": "ending-syndic",
+      "kind": "ending",
+      "faction": "syndic",
+      "kicker": "Portal Arc · Ending",
+      "title": "Syndic Victory",
+      "subtitle": "The Syndicate Endures",
+      "companyLabel": "The Syndicate",
+      "phaseLine": "Phase: Game Over · The Syndicate endures",
+      "body": "The portal closed with violence. Where the Ashen once tore through the night, this one stood still—wide, steady, waiting. Its ashen light no longer consumed, but lingered, stretching across the ground like an invitation rather than a threat. The remaining Lumen felt it—not fear, but a pull. One by one, they stepped forward, not as captives, but as something changed. The shadows did not seize them this time… they *answered*. The Syndic stood at the edge, untouched by the shifting dark, watching as each light bent—not extinguished, but woven into something greater. Not Ashen. Not Lumen. Something unified. When the portal finally closed, the world did not feel safer. It felt… quieter. Emptier. By morning, no Lumen remained—only a faint network of ash-lined markings across the land, as if something unseen now connected them all. And somewhere beyond the rift, the Syndicate endured."
+    }
+  ]
+}
