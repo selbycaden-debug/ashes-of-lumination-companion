@@ -24,8 +24,8 @@ async function submitForms(page, ids) {
     }
     const button = form.getByTestId("submit-action");
     if (await button.count()) await button.click();
-    const statement = form.getByTestId("submit-statement");
-    if (await statement.count()) await statement.click();
+    const posted = form.getByTestId("submit-statement");
+    if (await posted.count()) await posted.click();
   }
 }
 
@@ -129,24 +129,22 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await expect(gm.getByTestId("game-log")).toContainText("Earlier");
   await gm.getByRole("button", { name: "Table", exact: true }).click();
 
-  for (const page of players) {
-    await page.getByRole("button", { name: "Act", exact: true }).click();
-    await page.getByTestId("statement").fill("I woke with the light.");
-    await submitForms(page, ["form-statement"]);
-  }
+  await players[0].getByRole("button", { name: "Act", exact: true }).click();
+  await expect(players[0].getByTestId("form-statement")).toHaveCount(0);
+  await expect(players[0].getByTestId("form-nomination")).toHaveCount(0);
+  await players[0].screenshot({ path: "/opt/cursor/artifacts/player-lumination.png" });
   await gm.getByTestId("advance").click();
   await expect(gm.getByRole("heading", { name: /Dawn Accord/ })).toBeVisible();
 
   let voteShot = false;
   for (const page of players) {
     await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (!(await page.getByTestId("form-nomination").count())) continue;
     if (!voteShot) {
       await page.screenshot({ path: "/opt/cursor/artifacts/vote.png" });
       voteShot = true;
     }
     await submitForms(page, ["form-nomination"]);
-  }
-  for (const page of players) {
     await expect(page.getByText("Nomination submitted")).toBeVisible();
     await submitForms(page, ["form-vote"]);
   }
@@ -581,4 +579,52 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await expect(player.getByTestId("story-lock")).toBeVisible();
   await expect(player.locator("main")).toHaveClass(/theme-light/);
   await player.screenshot({ path: "/opt/cursor/artifacts/story-prologue-light.png" });
+});
+
+test("the how to play briefing stands alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.getByTestId("how-to-play")).toBeVisible();
+  await page.goto("/how-to-play");
+  await expect(page.getByTestId("briefing-title")).toHaveText("Goal and how you win");
+  await expect(page.getByTestId("briefing-indicator")).toHaveText("1 of 8");
+  await expect(page.getByTestId("briefing-step")).not.toContainText("Whispering Harbinger");
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-first.png" });
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("briefing-title")).toHaveText("How a round flows");
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("Ash Fall");
+  await expect(page.getByTestId("briefing-step")).toContainText("Many roles act at Ash Fall");
+  await expect(page.getByTestId("briefing-step")).not.toContainText("Players who have no action may be omitted");
+  const last = page.locator(".briefing-points li").last();
+  const lastBox = await last.boundingBox();
+  const navBox = await page.locator(".briefing-nav").boundingBox();
+  expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(navBox.y + 1);
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-ash-fall.png" });
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("Lumination");
+  await expect(page.getByTestId("briefing-step")).toContainText("talk to one another in person");
+  await expect(page.getByTestId("briefing-step")).toContainText("privately or in groups");
+  await expect(page.locator(".briefing-points li")).toHaveCount(2);
+  await expect.poll(() => page.locator(".briefing-art img").first().evaluate((img) => img.naturalWidth)).toBeGreaterThan(20);
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-lumination.png" });
+  await page.getByTestId("briefing-next").click();
+  await expect(page.getByTestId("briefing-title")).toHaveText("The Dawn Accord");
+  await page.locator(".briefing-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const dawnLast = page.locator(".briefing-points li").last();
+  const dawnBox = await dawnLast.boundingBox();
+  const dawnNav = await page.locator(".briefing-nav").boundingBox();
+  expect(dawnBox.y + dawnBox.height).toBeLessThanOrEqual(dawnNav.y + 1);
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-dawn.png" });
+  await page.getByTestId("briefing-roles").click();
+  await expect(page.getByTestId("role-card")).toHaveCount(26);
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-roles.png" });
+  await page.getByTestId("role-card").first().click();
+  await expect(page.getByTestId("role-detail")).toBeVisible();
+  await page.getByTestId("role-next").click();
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-role.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/how-to-play");
+  await expect(page.getByTestId("briefing-title")).toBeVisible();
+  await page.screenshot({ path: "/opt/cursor/artifacts/briefing-phone.png" });
 });

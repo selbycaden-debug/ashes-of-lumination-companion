@@ -1,0 +1,231 @@
+{
+  "steps": [
+    {
+      "id": "goal",
+      "title": "Goal and how you win",
+      "portraits": ["the-ashen-tyrant", "the-civic-luminary", "the-syndic", "the-luminary-paradox"],
+      "points": [
+        "The main goal is to kill the Ashen Tyrant.",
+        "The Lumen win when every Ashen and the Shadow Blade are gone. Killing the last Ashen is not enough while the Shadow Blade is still alive.",
+        "After the Shadow Blade has taken over, killing that active Shadow Blade wins for the Lumen immediately.",
+        "The Lumen also win if the Civic Luminary is alive when 4 or fewer players remain after a Dawn Accord vote.",
+        "The Ashen win if they reach parity with everyone else still alive, if every Lumen is dead, or immediately if the Ashen Child is executed.",
+        "The Syndic wins when the only living players are itself, its living recruits, and the Ashen. The Shadow Blade wins alone, as the last one standing."
+      ]
+    },
+    {
+      "id": "round",
+      "title": "How a round flows",
+      "portraits": ["the-quadrant-judge", "the-lumen-bearer", "the-ashen-mind"],
+      "points": [
+        "Before the first night, the app deals roles. You see only your own.",
+        "The Ashen see their teammates. One player is Ash Touched, and nobody is told who.",
+        "Each round is three parts: Ash Fall, then Lumination, then the Dawn Accord.",
+        "Ash Fall is the night. You send night actions in private.",
+        "Lumination is the time you talk to one another in person. You may get up and talk privately or in groups.",
+        "The Dawn Accord is when you nominate and vote. The table may execute someone. Then the next round begins."
+      ]
+    },
+    {
+      "id": "ash-fall",
+      "title": "Ash Fall",
+      "portraits": ["the-ashen-tyrant", "the-watching-eye", "the-vitality-overseer"],
+      "points": [
+        "Ash Fall is the night. On your phone, send your night action only to the GM. The table does not see it.",
+        "The Ashen pick a kill. The Ashen Tyrant chooses one living player, or skips. That can happen on the very first night.",
+        "Many roles act at Ash Fall. You will meet them in the Roles section.",
+        "The night resolves in order: cancellations and swaps, then protection, then information, then the kill.",
+        "If your role has nothing to do at night, you wait for dawn."
+      ]
+    },
+    {
+      "id": "lumination",
+      "title": "Lumination",
+      "portraits": ["the-lumen-bearer", "the-civic-luminary", "the-ashen-child"],
+      "points": [
+        "Lumination is just the time players talk to one another in person.",
+        "People may get up and talk to others privately or in groups."
+      ]
+    },
+    {
+      "id": "dawn",
+      "title": "The Dawn Accord",
+      "portraits": ["voice-of-the-accord", "the-necroreclaimer", "the-ashen-child"],
+      "points": [
+        "Nominations happen only in the Dawn Accord. Each living player makes one nomination here. Dead players do not nominate.",
+        "The three players with the most nominations go on the ballot. If several players tie for third, they all go on.",
+        "“No execution” is on the ballot only when fewer than three players were nominated.",
+        "You then vote in public for one option, or you skip. The most votes wins. A tie means nobody is executed.",
+        "The Voice of the Accord counts as 2, for both the nomination and the vote. After everyone has voted or skipped, the GM publishes who voted for whom."
+      ]
+    },
+    {
+      "id": "death",
+      "title": "Death and remnants",
+      "portraits": ["the-ashen-child", "the-lumen-guard", "the-echo-thief"],
+      "points": [
+        "When you die, you stay at the table. Dead players are called Remnants of the Vanished.",
+        "You may still talk and try to help your team.",
+        "You may not reveal your role or your alignment. Saying which team you were on counts as revealing it.",
+        "You lose your abilities.",
+        "You keep one final vote, for any one Dawn Accord after you die. You may save it for later. You do not nominate.",
+        "Only the first three dead votes count. Your role is not revealed when you die."
+      ]
+    },
+    {
+      "id": "etiquette",
+      "title": "Table rules",
+      "portraits": ["the-integrity-warden", "the-silent-hand", "the-foresight-elder"],
+      "points": [
+        "You may talk about roles. You may lie or tell the truth. Convince the others to believe you.",
+        "Do not show your phone, or your app screen, to prove your role.",
+        "Never show your phone to other players.",
+        "If you are dead, you may not reveal your role or your alignment."
+      ]
+    },
+    {
+      "id": "phone",
+      "title": "The app on your phone",
+      "portraits": ["the-ashen-mind", "the-self-known", "the-echo-thief"],
+      "points": [
+        "Everyone uses the app to see their own role and to message the GM.",
+        "If you are Ashen, you can see your teammates there, and you have an Ashen team chat.",
+        "Night actions, day actions, and your private results stay between you and the GM.",
+        "The app keeps track of shields, poison, and how many uses you have left.",
+        "The list of roles in this game stays hidden until the game ends."
+      ]
+    }
+  ],
+  "roles": {
+    "voice-of-the-accord": {
+      "when": "The Dawn Accord. It does not take a night or day action.",
+      "text": "Its vote counts as 2. That double vote applies both when it nominates and when it votes to execute.",
+      "limits": "A dead Voice of the Accord counts as 1 of the 3 dead votes. A Silent Hand void cancels the whole double nomination and the whole double vote."
+    },
+    "the-self-known": {
+      "when": "Lumination.",
+      "text": "Ask the GM whether one named player has one named role. The answer is truthful unless you are Ash Touched, in which case it may be true or false, or Mire Touched, in which case it is false.",
+      "limits": "You start with 1 use. After you spend it, you get it back only after 5 more players have died. You hold at most 1 use, and you may ask at most one question per day."
+    },
+    "the-ashen-child": {
+      "when": "Passive. It acts if it is executed at the Dawn Accord.",
+      "text": "If you are executed at the Dawn Accord, the Ashen win immediately. You know your own role from the start.",
+      "limits": "This still applies after a Shadow Blade takeover."
+    },
+    "the-lumen-guard": {
+      "when": "Passive.",
+      "text": "You are immune to everything except being executed at the Dawn Accord. That includes Ashen kills, poison, the Red Scar’s day kill, and an active Shadow Blade.",
+      "limits": "The Failsafe can cancel this immunity."
+    },
+    "the-last-witness": {
+      "when": "Ash Fall. The result is sent to you. You do not choose a target.",
+      "text": "You learn the role of the player executed at the previous Dawn Accord. In a game that started with 10 or more players, you learn only that player's team.",
+      "limits": "If nobody was executed, you learn nothing that night."
+    },
+    "sunmark-shooter": {
+      "when": "Lumination, before the vote.",
+      "text": "You publicly declare a shot. The bullet misses Lumen, Unaligned, and the Red Scar. It kills any other Ashen, and it kills an active Shadow Blade. Before takeover, the Shadow Blade is still missed.",
+      "limits": "You start with 1 shot and get it back only after 5 more deaths. At most one shot per day. Poison and being Ash Touched do not stop the shot. If you are executed while you still hold a shot, you may fire one last public shot."
+    },
+    "the-civic-luminary": {
+      "when": "Passive. It is checked after a Dawn Accord vote.",
+      "text": "If you are alive when 4 or fewer players remain after the Dawn Accord vote, the Lumen win. That check happens whether or not anyone was executed.",
+      "limits": ""
+    },
+    "the-vitality-overseer": {
+      "when": "Ash Fall.",
+      "text": "Shield one player. They cannot die during that night or the following day. Then the shield is gone.",
+      "limits": "You may shield yourself, and you may shield the same player on consecutive nights. A shield does not stop an execution. It ends early if you die."
+    },
+    "the-lumen-bearer": {
+      "when": "Once, before the first Ash Fall.",
+      "text": "You learn whether your two neighbors share an alignment. Yes only if both are Lumen or both are Ashen. An Unaligned neighbor with anyone else is No.",
+      "limits": "Neighbors come from the seating order the app sets."
+    },
+    "the-foresight-elder": {
+      "when": "Ash Fall.",
+      "text": "Check one player and learn whether they are Lumen or Ashen. Unaligned players appear as Ashen.",
+      "limits": "You may check yourself, and you may check the same player again."
+    },
+    "the-integrity-warden": {
+      "when": "Ash Fall.",
+      "text": "Pick another player and learn their condition for the following day: Ash Touched, Mire Touched, both, or neither.",
+      "limits": "You cannot pick yourself."
+    },
+    "the-parallax": {
+      "when": "Ash Fall.",
+      "text": "Pick two players and learn whether they are on the same team. Yes only if both are Lumen or both are Ashen. Anything involving an Unaligned player is No.",
+      "limits": "You may be one of the two. The two targets must be different."
+    },
+    "the-luminary-paradox": {
+      "when": "Passive until it converts. After that, it has its own kill each Ash Fall.",
+      "text": "The first time an Ashen kill reaches you, you survive and the GM flips a coin. Heads, you stay Lumen. Tails, you become Ashen, join the Ashen, and gain your own nightly kill. If you are executed, everyone who voted for you is poisoned.",
+      "limits": "The survival and the flip happen only once. The Shadow Blade is Unaligned, so its kill does not trigger the flip. A kill that a shield, an immunity, or a cancel stops does not trigger it either."
+    },
+    "the-quadrant-judge": {
+      "when": "At the start of the game, before the first Ash Fall.",
+      "text": "You are shown 4 players. Exactly one of them is Ashen. The other three are not Ashen.",
+      "limits": "You never appear in your own four."
+    },
+    "the-failsafe": {
+      "when": "Ash Fall.",
+      "text": "Pick one player and cancel their abilities for that night and the following day, passives included.",
+      "limits": "You cannot target yourself. The target is not told. A use they tried to spend is still spent."
+    },
+    "the-necroreclaimer": {
+      "when": "Lumination.",
+      "text": "Summon two dead players for the day. They must vote the way you vote, so your vote counts as 3. You may ask them only yes-or-no questions. Each must answer the first one truthfully.",
+      "limits": "You start with 1 use and need at least two dead players. You get the use back only after 5 more deaths, and only once per day."
+    },
+    "the-silent-hand": {
+      "when": "Ash Fall.",
+      "text": "Pick another player. Their nominations and execution votes do not count the following day and Dawn Accord.",
+      "limits": "They are not told. The voided choices are still shown, and they are quietly left out of the count."
+    },
+    "the-watching-eye": {
+      "when": "Ash Fall.",
+      "text": "Check one player to see if they are Ash Touched. A hit tells you who the Ashen Tyrant is, and only the Tyrant. A miss poisons a random player. If the target is Mire Touched, they are cured and you learn nothing.",
+      "limits": "You stop checking once you have found the Ash Touched player, or once the Ashen Tyrant is dead. You may check yourself."
+    },
+    "the-lucid-catalyst": {
+      "when": "Ash Fall.",
+      "text": "Swap two other players' abilities for that night and the following day. They learn the new role, but not who they swapped with.",
+      "limits": "You swap abilities only, not alignment or how someone wins. You cannot swap yourself."
+    },
+    "the-ashen-tyrant": {
+      "when": "Ash Fall, including the first night.",
+      "text": "Choose one player to kill, or skip. You are always in the game. You may target any other living player, including an Ashen teammate.",
+      "limits": "You cannot target yourself. If the kill is stopped, that night is used up and you are not told why. When you die, the kill passes on after a night of peace."
+    },
+    "the-ashen-mind": {
+      "when": "The start of each round.",
+      "text": "You see the role of every living player. A masked role is shown as a believable false Lumen role, with no label that it is masked.",
+      "limits": "The list is a snapshot of the living players at the start of the round. It does not update for deaths during the round."
+    },
+    "the-red-scar": {
+      "when": "Lumination, from the second day onward.",
+      "text": "Secretly kill one player during Lumination. The table does not learn that you are the Red Scar. The kill resolves at the end of Lumination, before the Dawn Accord.",
+      "limits": "You start with 1 use and get it back only after 5 more deaths. You cannot use it on the first day, and you cannot target yourself. A stopped kill still spends the use."
+    },
+    "the-echo-thief": {
+      "when": "You gain the copied ability for the round after an execution. That ability keeps its own timing.",
+      "text": "You gain the ability of the player most recently executed, for the following round. You copy the ability only, not their team or how they win.",
+      "limits": "You cannot copy an Unaligned role or the Ashen Mind. Copying the Ashen Child or the Civic Luminary gives you nothing, because those are win conditions. If nobody is executed, you keep the previous copy, but spent uses stay spent."
+    },
+    "the-ashen-mirebane": {
+      "when": "Ash Fall.",
+      "text": "Poison one player. They become Mire Touched. Three successful poisons, not necessarily in a row, kill them on a later night.",
+      "limits": "You can poison only non-Ashen players. You may skip a night. You may poison the same player again."
+    },
+    "the-syndic": {
+      "when": "Lumination.",
+      "text": "Invite players into the syndicate. They must accept. You may send as many invites as you want each day.",
+      "limits": "You win when the only living players are you, your living recruits, and the Ashen. If an Ashen joins, you die the following night. A recruit who joins gets a one-time shield."
+    },
+    "the-shadow-blade": {
+      "when": "Ash Fall. Before takeover you check. After takeover you kill.",
+      "text": "You know your role from the start. When the Ashen Tyrant dies, you take over the kill and try to win alone, as the last one standing. Former Ashen do not share that win.",
+      "limits": "Before takeover, each night you check one other living player to learn if they are the Ashen Tyrant. You cannot check yourself. After takeover, the kill works like the Tyrant's. Killing you once you are active is an immediate Lumen win."
+    }
+  }
+}

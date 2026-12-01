@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { finishedRecord, freshTable, reduce, viewFor } from "./table.mjs";
 import { applyStory, ensureStory, storyView } from "./story.mjs";
+import { loadBriefing } from "./briefing.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -182,17 +183,6 @@ export function start(port = 0) {
       broadcast(game);
       return;
     }
-    if (action.type === "submit" && action.kind === "statement") {
-      const who = game.engine.players.find((p) => p.id === action.playerId);
-      if (!who?.alive || game.engine.phase !== "lumination") throw new Error("The day is closed.");
-      const text = String(action.text || "").trim().slice(0, 600);
-      game.statements = (game.statements || []).filter((s) => s.playerId !== who.id);
-      if (text) game.statements.push({ playerId: who.id, name: who.name, text });
-      persist();
-      broadcast(game);
-      return;
-    }
-    const phaseBefore = game.engine.phase;
     game.engine = reduce(game.engine, action);
     if (action.type === "end-game" && game.engine.winner) {
       const record = finishedRecord(game.engine, {
@@ -212,7 +202,6 @@ export function start(port = 0) {
         if (match) chat.playerId = match.id;
       }
     }
-    if (game.engine.phase === "ashFall" && phaseBefore !== "ashFall") game.statements = [];
     persist();
     broadcast(game);
   }
@@ -237,6 +226,10 @@ export function start(port = 0) {
   async function route(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/health") {
       send(res, 200, { ok: true });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/briefing") {
+      send(res, 200, loadBriefing());
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/games") {
