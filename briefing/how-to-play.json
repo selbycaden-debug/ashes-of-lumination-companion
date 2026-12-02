@@ -44,7 +44,8 @@
       "portraits": ["the-lumen-bearer", "the-civic-luminary", "the-ashen-child"],
       "points": [
         "Lumination is just the time players talk to one another in person.",
-        "People may get up and talk to others privately or in groups."
+        "People may get up and talk to others privately or in groups.",
+        "Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day. The Red Scar's secret kill happens first, before a Sunmark shot and the other day actions."
       ]
     },
     {
@@ -124,7 +125,7 @@
     },
     "sunmark-shooter": {
       "when": "Lumination, before the vote.",
-      "text": "You publicly declare a shot. The bullet misses Lumen, Unaligned, and the Red Scar. It kills any other Ashen, and it kills an active Shadow Blade. Before takeover, the Shadow Blade is still missed.",
+      "text": "You publicly declare a shot. The bullet misses Lumen, Unaligned, and the Red Scar. It kills any other Ashen, and it kills an active Shadow Blade. Before takeover, the Shadow Blade is still missed. If the Red Scar's day kill already killed your target, the shot does not kill them.",
       "limits": "You start with 1 shot and get it back only after 5 more deaths. At most one shot per day. Poison and being Ash Touched do not stop the shot. If you are executed while you still hold a shot, you may fire one last public shot."
     },
     "the-civic-luminary": {
@@ -203,9 +204,9 @@
       "limits": "The list is a snapshot of the living players at the start of the round. It does not update for deaths during the round."
     },
     "the-red-scar": {
-      "when": "Lumination, from the second day onward.",
-      "text": "Secretly kill one player during Lumination. The table does not learn that you are the Red Scar. The kill resolves at the end of Lumination, before the Dawn Accord.",
-      "limits": "You start with 1 use and get it back only after 5 more deaths. You cannot use it on the first day, and you cannot target yourself. A stopped kill still spends the use."
+      "when": "Lumination, including the first day.",
+      "text": "Secretly kill one player during Lumination. The table does not learn that you are the Red Scar. The kill waits until the GM resolves the day. It happens first, before a Sunmark shot and the other day actions.",
+      "limits": "You start with 1 use and get it back only after 5 more deaths. You can use it on the first day, and you cannot target yourself. A stopped kill still spends the use."
     },
     "the-echo-thief": {
       "when": "You gain the copied ability for the round after an execution. That ability keeps its own timing.",

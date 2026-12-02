@@ -2,7 +2,6 @@ import {
   DESIGN_DEFAULTS,
   NO_EXEC,
   ROLES,
-  answerSelfKnownQuestion,
   applyDeal,
   blankState,
   castNomination,
@@ -326,8 +325,6 @@ function submit(state, action) {
   };
   if (script.action === "invites" && Array.isArray(action.ids)) {
     if (actionLocked(state, player, "invites")) throw new Error("Action submitted.");
-    let next = state;
-    for (const id of action.ids) next = applyScriptAction(next, { player: player.id, action: "invite", target: id });
     const sub = {
       id: `invite-${player.id}-${state.round}`,
       round: state.round,
@@ -339,8 +336,9 @@ function submit(state, action) {
       skip: action.ids.length === 0,
       extra: "",
     };
-    const actions = (next.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "lumination" && item.label === "Syndic invite"));
-    return { ...next, actions: actions.concat([sub]) };
+    const actions = (state.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "lumination" && item.label === "Syndic invite"));
+    const names = action.ids.map((id) => personName(state, id)).join(", ");
+    return addLog({ ...state, actions: actions.concat([sub]) }, player.name + " submitted: Syndic invite" + (action.ids.length ? " → " + names : " (skip)") + ". Nothing is applied until the day is resolved.");
   }
   if (script.action === "scar") script.action = "dayKill";
   if (script.target && script.target2 && String(script.target) === String(script.target2)) {
@@ -391,7 +389,14 @@ function advance(state, action = {}) {
     return finishPhase(state, next);
   }
   if (state.phase === "lumination") {
-    let next = resolveLumination(answerSelfKnownQuestion(state));
+    const aliveBefore = new Set(state.players.filter((p) => p.alive).map((p) => p.id));
+    let next = resolveLumination(state);
+    const died = state.players.filter((p) => aliveBefore.has(p.id) && !next.players.find((q) => q.id === p.id)?.alive).map((p) => p.name);
+    const notices = [...(next.publicNotices || [])];
+    for (const name of died) {
+      if (!notices.some((text) => text.includes(name + " has died"))) notices.push(name + " has died.");
+    }
+    next = { ...next, publicNotices: notices };
     if (!Object.keys(next.nominations || {}).length) next = { ...next, nominees: [] };
     return finishPhase(state, next);
   }
@@ -619,6 +624,7 @@ export function viewFor(state, viewer, extras) {
       nightActions: nightSheet(state),
       checklist: actionChecklist(state),
       nightProgress: nightProgress(state),
+      dayProgress: dayProgress(state),
       intentLog: logBook(state).current,
       logArchive: logBook(state).archive,
       votes: voteRows(state),
@@ -860,8 +866,8 @@ const PHASE_REMINDERS = {
   lumination: {
     generic: false,
     items: [
-      "Apply daytime actions.",
-      "Resolve the day and move to the Dawn Accord.",
+      "Day actions wait here. Nothing is applied until you resolve the day.",
+      "Resolve day actions. The Red Scar kill lands first, then the other day actions. Then the Dawn Accord opens.",
     ],
   },
   dawnAccord: {
@@ -1400,6 +1406,24 @@ export function finishedRecord(engine, meta) {
     votes: (engine.chronicle || []).flatMap((segment) => (segment.lines || []).filter((line) => / voted /.test(line))),
     gmActions: (engine.gmPlainLog || []).map((entry) => entry.text),
   };
+}
+
+function dayProgress(state) {
+  if (state.phase !== "lumination") return null;
+  let expected = 0;
+  let received = 0;
+  const kinds = ["question", "shot", "dayKill", "summon", "invite"];
+  for (const player of state.players) {
+    if (!player.alive) continue;
+    const legal = new Set(legalDayMoves(state, player).map((move) => move.action));
+    for (const kind of kinds) {
+      const locked = actionLocked(state, player, kind === "invite" ? "invites" : kind);
+      if (!legal.has(kind) && !locked) continue;
+      expected += 1;
+      if (locked) received += 1;
+    }
+  }
+  return { received, expected };
 }
 
 function nightProgress(state) {

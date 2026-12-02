@@ -37,9 +37,9 @@ test("story arcs load from the story folder and placeholders fill without droppi
   ]);
   assert.equal(sorted[0].id, "portal-arc");
   const body = nightBody();
-  assert.match(body, /\[MISSING WORDS, see Q1\]/);
+  assert.equal(body.includes("MISSING WORDS"), false);
   const she = fillText(body, { name: "Mira", pronoun: "she" });
-  assert.match(she, /Mira lay in \[MISSING WORDS, see Q1\] the air/);
+  assert.match(she, /Mira lay in bed, the air thick with the scent of rain/);
   assert.match(she, /She stirred, reaching for her lantern/);
   assert.match(she, /Her breath caught/);
   assert.match(she, /a cold, silver mark on her wrist/);
@@ -80,7 +80,8 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     const stillHidden = await call(port, "/api/state", { token: ava.token });
     assert.equal(stillHidden.data.storyLock, null);
     assert.equal(JSON.stringify(stillHidden.data).includes("MISSING WORDS"), false);
-    assert.match(preview.data.state.story.preview.paragraphs.join("\n"), /\[MISSING WORDS, see Q1\]/);
+    assert.match(preview.data.state.story.preview.paragraphs.join("\n"), /Ava lay in bed, the air thick with the scent of rain/);
+    assert.equal(preview.data.state.story.preview.paragraphs.join("\n").includes("MISSING WORDS"), false);
     const pronoun = await gm({ type: "story-pronoun", playerId: avaRow.id, pronoun: "she" });
     assert.equal(pronoun.status, 200, pronoun.data.error || "");
     const pushed = await gm({ type: "story-push", beatId: "night-1", playerId: avaRow.id });
@@ -94,7 +95,8 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     const text = locked.data.storyLock.paragraphs.join("\n");
     assert.match(text, /She stirred, reaching for her lantern/);
     assert.match(text, /Her breath caught/);
-    assert.match(text, /\[MISSING WORDS, see Q1\]/);
+    assert.match(text, /Ava lay in bed, the air thick with the scent of rain/);
+    assert.equal(text.includes("MISSING WORDS"), false);
     assert.equal(text.includes("quiet hope"), false);
     const socket = await new Promise((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(ava.token)}`);
