@@ -1242,7 +1242,6 @@ function PlayerScreen({ state, act, error, connected, onLeave, theme, onTheme })
  {state.phase === "ended" && state.recap ? <Recap recap={state.recap} /> : (
  <>
  {state.dealt && <PhaseClock state={state} />}
- {state.nightOfPeace && state.phase === "ashFall" && <p className="acc" data-testid="night-of-peace">A night of peace. The inherited kill does not fall.</p>}
  <TabBar tab={tab} onChange={setTab} tabs={tabs} />
  {tab === "role" && <RoleHome state={state} />}
  {tab === "mind" && <MindHome list={state.mindList} />}

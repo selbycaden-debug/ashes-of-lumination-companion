@@ -871,3 +871,55 @@ test("vote progress is a count, and finished games stay on the GM history", asyn
     await close();
   }
 });
+
+test("succession and the night of peace stay on the GM screen after the Tyrant dies", () => {
+  let state = openNight([
+    { name: "Ava", roleId: "the-ashen-tyrant" },
+    { name: "Ben", roleId: "the-red-scar" },
+    { name: "Cara", roleId: "voice-of-the-accord" },
+    { name: "Dee", roleId: "the-lumen-guard" },
+    { name: "Eli", roleId: "the-foresight-elder" },
+  ]);
+  state = reduce(state, { type: "gm-kill", playerId: idOf(state, "Ava") });
+  state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "resolve", execute: "NO_EXEC" });
+  assert.equal(state.phase, "ashFall");
+  assert.equal(state.round, 2);
+  assert.equal(state.nightOfPeace, true);
+  const gm = gmView(state);
+  assert.equal(gm.nightOfPeace, true);
+  assert.match(gm.reminders.join(" "), /night of peace/i);
+  assert.match(gm.reminders.join(" "), /Tyrant succession|inherited kill/i);
+  assert.match(gm.log.map((line) => line.text).join("\n"), /night of peace/i);
+  for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
+    const view = playerView(state, name);
+    assert.equal(view.nightOfPeace, undefined);
+    assert.equal(view.reminders, undefined);
+    assert.equal(view.log, undefined);
+    assert.equal(view.seats.find((seat) => seat.name === "Ava").alive, false);
+    assert.doesNotMatch(playerSurface(view), /night of peace|inherited|succession|takeover/i);
+  }
+  state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "resolve", execute: "NO_EXEC" });
+  const heir = playerView(state, "Ben");
+  const kill = heir.menu.find((item) => item.ability === "inheritedKill");
+  assert.equal(kill.label, "Night kill, or skip");
+  assert.doesNotMatch(playerSurface(heir), /night of peace|inherited|succession|takeover/i);
+  assert.equal(playerView(state, "Cara").menu.some((item) => item.ability === "inheritedKill"), false);
+});
+
+function playerSurface(view) {
+  const copy = JSON.parse(JSON.stringify(view));
+  delete copy.catalogue;
+  delete copy.rulebook;
+  if (copy.you) {
+    delete copy.you.ability;
+    delete copy.you.summary;
+    delete copy.you.short;
+    delete copy.you.win;
+  }
+  copy.menu = (copy.menu || []).map((item) => ({ label: item.label || "", text: item.text || "" }));
+  return JSON.stringify(copy);
+}
