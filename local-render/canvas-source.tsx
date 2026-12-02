@@ -602,7 +602,7 @@ const ROLES: RoleDef[] = [
     team: "Ashen",
     short: "Secretly kills one player during Lumination (1 use; comes back after 5 more deaths).",
     ability:
-      "Lumination. Secretly kills one player during the day. Starts with 1 use (at most 1 held). Caden's 5-player rule: after a use, it comes back once 5 more players have died; at most one per Lumination. Submitted privately; using it does not reveal who The Red Scar is. Resolves at the end of Lumination, before The Dawn Accord. May target any other living player, including teammates; cannot target itself. Protection, immunity, or cancellation stops the kill and still spends the charge. The Sunmark bullet misses The Red Scar. First Ashen heir to the Tyrant kill if The Shadow Blade does not take over (Caden, Nov 18; at most 2 passes per game).",
+      "Lumination. Secretly kills one player during the day. Starts with 1 use (at most 1 held). Caden's 5-player rule: after a use, it comes back once 5 more players have died; at most one per Lumination. Submitted privately; using it does not reveal who The Red Scar is. When the GM resolves the day, this kill happens first, before a Sunmark shot and the other day actions, and before The Dawn Accord. May target any other living player, including teammates; cannot target itself. Protection, immunity, or cancellation stops the kill and still spends the charge. The Sunmark bullet misses The Red Scar. First Ashen heir to the Tyrant kill if The Shadow Blade does not take over (Caden, Nov 18; at most 2 passes per game).",
     ash: "none",
     day: "dayKill",
     masked: false,
@@ -2264,6 +2264,15 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
     };
     return next;
   }
+  if (!t.alive) {
+    next = addLog(next, "A Sunmark shot was declared at " + t.name + ", who was already dead. The shot does not kill.");
+    next = {
+      ...next,
+      publicNotices: next.publicNotices.concat(["A Sunmark shot was declared at " + t.name + ".", "The shot did not kill."]),
+    };
+    if (actor) next = addResult(next, actor.id, "Your shot did not kill.");
+    return next;
+  }
   const convertedParadoxIsAshen = t.roleId === "the-luminary-paradox" && t.team === "Ashen";
   // Caden: misses Lumen, Unaligned, and The Red Scar; kills any other Ashen and an ACTIVE Shadow Blade (pre-takeover Blade is a miss).
   let hit = false;
@@ -2315,7 +2324,15 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
 function resolveLumination(state: GameState): GameState {
   let next = state;
   const acts = state.actions.filter((a: ActionSub) => a.round === state.round && a.phase === "lumination");
-  for (const a of acts) {
+  // Caden (Dec 2): the Red Scar's secret day kill resolves before a Sunmark shot and the other day actions.
+  const ordered = acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") >= 0).concat(acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") < 0));
+  next = addLog(next, "Day resolution: the Red Scar's secret day kill resolves first, then the other day actions.");
+  let scarPassed = false;
+  for (const a of ordered) {
+    if (!scarPassed && a.label.indexOf("Red Scar") < 0) {
+      next = answerSelfKnownQuestion(next);
+      scarPassed = true;
+    }
     const actor = playerById(next.players, a.playerId);
     if (!actor || !actor.alive) continue;
     const dayAbility = a.label.indexOf("Syndic invite") >= 0 || a.label.toLowerCase().indexOf("summon") >= 0 || a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0;
@@ -2367,6 +2384,7 @@ function resolveLumination(state: GameState): GameState {
       next = addResult(next, actor.id, "Your day kill landed.");
     }
   }
+  if (!scarPassed) next = answerSelfKnownQuestion(next);
   const dawnNotices = next.pendingLastVision ? next.publicNotices.concat([next.pendingLastVision]) : next.publicNotices;
   if (next.pendingLastVision) {
     next = addLog(next, "Public: " + next.pendingLastVision);
@@ -4520,7 +4538,7 @@ function dayActionForm(
       ) : null}
       {useDay === "dayKill" ? (
         <div>
-          <div style={{ color: C.muted, fontSize: 13, marginBottom: 8 }}>Secretly kill one other living player, submitted privately to the GM. Teammates are allowed. Self is not. Optional. Resolves at the end of Lumination. If it is blocked, the use is still spent{dd(props.state, "D48") ? " and you are told only that the kill failed" : ""}.{dd(props.state, "D47") && props.state.round === 1 ? " No day kill in Lumination 1 (Design default D47, Nov 21 audit): anything submitted now does nothing." : ""}</div>
+          <div style={{ color: C.muted, fontSize: 13, marginBottom: 8 }}>Secretly kill one other living player, submitted privately to the GM. Teammates are allowed. Self is not. Optional. When the day is resolved, this kill happens first, before a Sunmark shot and the other day actions. If it is blocked, the use is still spent{dd(props.state, "D48") ? " and you are told only that the kill failed" : ""}.{dd(props.state, "D47") && props.state.round === 1 ? " No day kill in Lumination 1 (Design default D47, Nov 21 audit): anything submitted now does nothing." : ""}</div>
           <ChargePip held={p.charges > 0} usedAt={p.usedAtDeaths} deaths={props.state.deathCount || 0} />
           <label style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
             <input type="checkbox" checked={props.skipKill} onChange={(e: ChangeEvent<HTMLInputElement>) => props.setSkipKill(e.target.checked)} />

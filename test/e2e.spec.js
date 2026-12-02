@@ -757,3 +757,62 @@ test("day actions wait on the GM, then resolve in one step", async ({ browser, r
   await expect(ava.getByTestId("briefing-step")).toContainText("secretly use a day ability");
   await ava.screenshot({ path: "/opt/cursor/artifacts/lumination-copy.png" });
 });
+
+test("the Red Scar kill resolves before a Sunmark shot on the same player", async ({ browser, request }) => {
+  const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+  const tokens = {};
+  for (const name of NAMES) {
+    const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+    tokens[name] = joined.token;
+  }
+  const gmCall = (data) => request.post("/api/action", { headers: { authorization: `Bearer ${created.gmToken}` }, data });
+  const gmState = () => request.get("/api/state", { headers: { authorization: `Bearer ${created.gmToken}` } });
+  await gmCall({ type: "deal" });
+  const wanted = {
+    Ava: "sunmark-shooter",
+    Ben: "the-red-scar",
+    Cara: "the-ashen-mirebane",
+    Dee: "the-ashen-tyrant",
+    Eli: "voice-of-the-accord",
+  };
+  for (let i = 0; i < 8; i += 1) {
+    const view = await (await gmState()).json();
+    const mismatch = view.players.find((person) => wanted[person.name] && person.roleId !== wanted[person.name]);
+    if (!mismatch) break;
+    expect((await gmCall({ type: "change-role", playerId: mismatch.id, roleId: wanted[mismatch.name] })).ok()).toBeTruthy();
+  }
+  const seated = await (await gmState()).json();
+  expect(seated.players.find((person) => person.name === "Ben").roleId).toBe("the-red-scar");
+  const cara = seated.players.find((person) => person.name === "Cara");
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  expect((await request.post("/api/action", {
+    headers: { authorization: `Bearer ${tokens.Ava}` },
+    data: { type: "submit", ability: "shot", targetId: cara.id },
+  })).ok()).toBeTruthy();
+  expect((await request.post("/api/action", {
+    headers: { authorization: `Bearer ${tokens.Ben}` },
+    data: { type: "submit", ability: "dayKill", targetId: cara.id },
+  })).ok()).toBeTruthy();
+
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await gmContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), created.gmToken);
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await expect(gm.getByTestId("ashfall-summary")).toContainText("declaring a shot at Cara");
+  await expect(gm.getByTestId("ashfall-summary")).toContainText("secret day kill");
+  await expect(gm.getByTestId("player-row").filter({ hasText: "Cara" })).not.toContainText("dead");
+  await gm.getByTestId("advance").click();
+  await expect(gm.getByRole("heading", { name: /Dawn Accord/ })).toBeVisible();
+  await expect(gm.getByTestId("public-log")).toContainText("The shot did not kill");
+  await expect(gm.getByTestId("public-log")).toContainText("Cara has died");
+
+  const after = await (await gmState()).json();
+  const texts = after.log.map((line) => line.text);
+  const killAt = texts.findIndex((text) => text.includes("Cara has died (a secret day kill)"));
+  const shotAt = texts.findIndex((text) => text.includes("A Sunmark shot was declared at Cara"));
+  expect(killAt).toBeGreaterThanOrEqual(0);
+  expect(shotAt).toBeGreaterThanOrEqual(0);
+  expect(shotAt).toBeLessThan(killAt);
+  expect(texts.some((text) => text.includes("has died (a Sunmark shot)"))).toBe(false);
+});

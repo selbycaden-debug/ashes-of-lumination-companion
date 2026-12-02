@@ -2,7 +2,6 @@ import {
   DESIGN_DEFAULTS,
   NO_EXEC,
   ROLES,
-  answerSelfKnownQuestion,
   applyDeal,
   blankState,
   castNomination,
@@ -391,7 +390,7 @@ function advance(state, action = {}) {
   }
   if (state.phase === "lumination") {
     const aliveBefore = new Set(state.players.filter((p) => p.alive).map((p) => p.id));
-    let next = resolveLumination(answerSelfKnownQuestion(state));
+    let next = resolveLumination(state);
     const died = state.players.filter((p) => aliveBefore.has(p.id) && !next.players.find((q) => q.id === p.id)?.alive).map((p) => p.name);
     const notices = [...(next.publicNotices || [])];
     for (const name of died) {
@@ -868,7 +867,7 @@ const PHASE_REMINDERS = {
     generic: false,
     items: [
       "Day actions wait here. Nothing is applied until you resolve the day.",
-      "Resolve day actions, then the Dawn Accord opens.",
+      "Resolve day actions. The Red Scar kill lands first, then the other day actions. Then the Dawn Accord opens.",
     ],
   },
   dawnAccord: {

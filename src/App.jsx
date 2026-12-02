@@ -1723,7 +1723,7 @@ const PHASE_HELP = {
  },
  lumination: {
  generic: false,
- text: "Lumination is just the time players talk to one another in person. People may get up and talk to others privately or in groups. Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day.",
+ text: "Lumination is just the time players talk to one another in person. People may get up and talk to others privately or in groups. Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day. The Red Scar's secret kill happens first, before a Sunmark shot and the other day actions.",
  },
  dawnAccord: {
  generic: false,

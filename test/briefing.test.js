@@ -31,7 +31,7 @@ test("the how-to-play copy teaches players from the rulebook, and needs no table
     assert.deepEqual(lumination.points, [
       "Lumination is just the time players talk to one another in person.",
       "People may get up and talk to others privately or in groups.",
-      "Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day.",
+      "Some roles may secretly use a day ability in the app. It is revealed when the GM resolves the day. The Red Scar's secret kill happens first, before a Sunmark shot and the other day actions.",
     ]);
     assert.match(body.steps.find((step) => step.id === "dawn").points[0], /Nominations happen only in the Dawn Accord/);
     assert.equal(JSON.stringify(body.steps).includes("public statement"), false);

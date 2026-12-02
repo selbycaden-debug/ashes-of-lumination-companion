@@ -891,6 +891,29 @@ test("vote progress is a count, and finished games stay on the GM history", asyn
   }
 });
 
+test("the Red Scar day kill resolves before a Sunmark shot on the same player", () => {
+  let state = toDay(openNight([
+    { name: "Sun", roleId: "sunmark-shooter" },
+    { name: "Red", roleId: "the-red-scar" },
+    { name: "Mab", roleId: "the-ashen-mirebane" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+  ]));
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Sun"), ability: "shot", targetId: idOf(state, "Mab") });
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Red"), ability: "dayKill", targetId: idOf(state, "Mab") });
+  assert.equal(state.players.find((player) => player.name === "Mab").alive, true);
+  state = reduce(state, { type: "resolve" });
+  const texts = state.log.map((line) => line.text);
+  const killAt = texts.findIndex((text) => text.includes("Mab has died (a secret day kill)"));
+  const shotAt = texts.findIndex((text) => text.includes("A Sunmark shot was declared at Mab"));
+  assert.ok(killAt >= 0 && shotAt >= 0 && shotAt < killAt);
+  assert.equal(texts.some((text) => text.includes("has died (a Sunmark shot)")), false);
+  assert.equal(state.players.find((player) => player.name === "Mab").alive, false);
+  assert.match(playerView(state, "Red").you.inbox.map((item) => item.text).join(" "), /Your day kill landed/);
+  assert.match(playerView(state, "Sun").you.inbox.map((item) => item.text).join(" "), /Your shot did not kill/);
+  assert.ok(playerView(state, "Ann").publicLog.some((line) => line.text === "The shot did not kill."));
+});
+
 test("a day resolve applies what is in and still opens the Dawn Accord when someone has not submitted", () => {
   let state = toDay(openNight([
     { name: "Sun", roleId: "sunmark-shooter" },
