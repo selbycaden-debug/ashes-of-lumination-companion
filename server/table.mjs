@@ -543,7 +543,7 @@ function uniqueTargets(state, group, dead = false) {
 function labelFor(key) {
   const labels = {
     kill: "Night kill, or skip",
-    inheritedKill: "Inherited kill, or skip",
+    inheritedKill: "Night kill, or skip",
     poison: "Poison a non-Ashen, or skip",
     shield: "Shield a player",
     check: "Night check",
@@ -572,7 +572,6 @@ export function viewFor(state, viewer, extras) {
     phaseLabel: state.winner ? "Ended" : state.dealt && state.phase === "setup" ? "Roles dealt" : phaseLabel(state.phase),
     round: state.round,
     dealt: state.dealt,
-    nightOfPeace: state.nightOfPeace,
     winner: state.winner || null,
     winReason: state.winner ? winnerLabel(state.winner) : "",
     seats: state.dealt ? state.players.map(publicPlayer) : state.setupNames.map((name, i) => ({ id: "seat" + i, name, alive: true })),
@@ -605,6 +604,7 @@ export function viewFor(state, viewer, extras) {
     return {
       ...base,
       kind: "gm",
+      nightOfPeace: state.nightOfPeace,
       settings: {
         cutoff: state.testCutoff75 === true,
         testCutoff75: state.testCutoff75 === true,

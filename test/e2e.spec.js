@@ -682,3 +682,58 @@ test("a player can open the phase guide without leaving the table", async ({ bro
   await expect(player.getByTestId("rulebook")).toHaveCount(0);
   await expect(player.getByTestId("open-rulebook")).toBeVisible();
 });
+
+test("a player does not see succession after the Tyrant dies", async ({ browser, request }) => {
+  const created = await (await request.post("/api/games", { data: { gmName: "Caden" } })).json();
+  const tokens = {};
+  for (const name of NAMES) {
+    const joined = await (await request.post(`/api/games/${created.code}/join`, { data: { name } })).json();
+    tokens[name] = joined.token;
+  }
+  const gmCall = (data) => request.post("/api/action", { headers: { authorization: `Bearer ${created.gmToken}` }, data });
+  const stateOf = (token) => request.get("/api/state", { headers: { authorization: `Bearer ${token}` } });
+  await gmCall({ type: "deal" });
+  const wanted = {
+    Ava: "the-ashen-tyrant",
+    Ben: "the-red-scar",
+    Cara: "voice-of-the-accord",
+    Dee: "the-lumen-guard",
+    Eli: "the-foresight-elder",
+  };
+  for (let i = 0; i < 8; i += 1) {
+    const view = await (await stateOf(created.gmToken)).json();
+    const mismatch = view.players.find((person) => wanted[person.name] && person.roleId !== wanted[person.name]);
+    if (!mismatch) break;
+    expect((await gmCall({ type: "change-role", playerId: mismatch.id, roleId: wanted[mismatch.name] })).ok()).toBeTruthy();
+  }
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  const night = await (await stateOf(created.gmToken)).json();
+  const tyrant = night.players.find((person) => person.roleId === "the-ashen-tyrant");
+  expect((await gmCall({ type: "gm-kill", playerId: tyrant.id })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve", execute: "NO_EXEC" })).ok()).toBeTruthy();
+
+  const cara = await (await stateOf(tokens.Cara)).json();
+  expect(cara.phase).toBe("ashFall");
+  expect(cara.nightOfPeace).toBeUndefined();
+  expect(JSON.stringify(cara.publicLog || [])).not.toMatch(/peace|inherited|succession|takeover/i);
+  expect(JSON.stringify(cara.you.inbox || [])).not.toMatch(/peace|inherited|succession|takeover/i);
+
+  const playerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await playerContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), tokens.Cara);
+  const player = await playerContext.newPage();
+  await player.goto("/");
+  await expect(player.getByRole("heading", { name: /Ash Fall 2/ })).toBeVisible();
+  await expect(player.getByTestId("night-of-peace")).toHaveCount(0);
+  await expect(player.locator("body")).not.toContainText("night of peace");
+  await expect(player.locator("body")).not.toContainText("inherited");
+  await player.screenshot({ path: "/opt/cursor/artifacts/player-succession-after.png" });
+
+  const gmContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await gmContext.addInitScript((token) => localStorage.setItem("aol-seat-token", token), created.gmToken);
+  const gm = await gmContext.newPage();
+  await gm.goto("/");
+  await expect(gm.getByText("Night of peace", { exact: true })).toBeVisible();
+  await expect(gm.getByText("Tyrant succession:")).toBeVisible();
+});
