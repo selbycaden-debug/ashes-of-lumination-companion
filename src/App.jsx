@@ -125,8 +125,9 @@ function useSeat(token) {
  const pull = () => api("/api/state", { token }).then(setState).catch((err) => setError(err.message));
  const connect = () => {
  const proto = location.protocol === "https:" ? "wss" : "ws";
- ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+ ws = new WebSocket(`${proto}://${location.host}/ws`);
  ws.onopen = () => {
+ ws.send(JSON.stringify({ type: "auth", token }));
  setConnected(true);
  pull();
  };

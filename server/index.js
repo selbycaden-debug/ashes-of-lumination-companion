@@ -12,6 +12,21 @@ import { sql } from "./db.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_GAMES = 300;
+const MAX_CHATS = 500;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+
+function dict(value) {
+  const out = Object.create(null);
+  if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) out[key] = item;
+  }
+  return out;
+}
+
+function clientKey(req) {
+  return String(req.socket?.remoteAddress || "unknown");
+}
 
 function snapshot(db) {
   const copy = { games: {}, history: db.history || [] };
@@ -35,7 +50,11 @@ async function load() {
   const rows = await sql("select payload from companion_state where id = $1", ["main"]);
   const data = rows[0]?.payload;
   const parsed = typeof data === "string" ? JSON.parse(data) : data;
-  return { games: parsed?.games || {}, history: parsed?.history || [] };
+  const games = dict(parsed?.games);
+  for (const game of Object.values(games)) {
+    if (game && typeof game === "object") game.seats = dict(game.seats);
+  }
+  return { games, history: parsed?.history || [] };
 }
 
 async function save(db) {
@@ -65,8 +84,6 @@ function send(res, status, body, type = "application/json") {
   const payload = type === "application/json" ? JSON.stringify(body) : body;
   res.writeHead(status, {
     "content-type": type === "application/json" ? "application/json; charset=utf-8" : type,
-    "access-control-allow-origin": "*",
-    "access-control-allow-headers": "content-type, authorization, x-agent-key",
     "cache-control": "no-store",
   });
   res.end(payload);
@@ -94,18 +111,33 @@ function readBody(req) {
 
 export async function start(port = 0) {
   const db = await load();
+  db.games = dict(db.games);
   const sockets = new Map();
+  const hits = new Map();
 
   async function persist() {
     await save(db);
   }
 
+  function allow(key, limit, windowMs = RATE_WINDOW_MS) {
+    const now = Date.now();
+    const recent = (hits.get(key) || []).filter((stamp) => now - stamp < windowMs);
+    if (recent.length >= limit) {
+      hits.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    hits.set(key, recent);
+    return true;
+  }
+
   function findToken(token) {
-    if (!token) return null;
+    if (!token || typeof token !== "string") return null;
     for (const game of Object.values(db.games)) {
       if (game.gmToken === token) return { game, viewer: { kind: "gm" } };
-      const name = game.seats?.[token];
-      if (!name) continue;
+      if (!game.seats || !Object.hasOwn(game.seats, token)) continue;
+      const name = game.seats[token];
+      if (typeof name !== "string" || !name) continue;
       const player = game.engine.players.find((p) => p.name === name);
       return { game, viewer: { kind: "player", playerId: player?.id || "", name } };
     }
@@ -185,6 +217,7 @@ export async function start(port = 0) {
       const seatName = who?.name || action.seatName || "";
       const name = from === "gm" ? "GM" : seatName || "Player";
       game.chats.push({ id: game.seq++, channel: "gm", from, playerId: who?.id || playerId, name, seatName, text });
+      if (game.chats.length > MAX_CHATS) game.chats = game.chats.slice(-MAX_CHATS);
       await persist();
       broadcast(game);
       return;
@@ -239,6 +272,8 @@ export async function start(port = 0) {
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/games") {
+      if (!allow(`create:${clientKey(req)}`, 40)) throw new Error("Too many tables were opened from here. Wait a few minutes.");
+      if (Object.keys(db.games).length >= MAX_GAMES) throw new Error("The table list is full. Finish or leave an older game.");
       const body = await readBody(req);
       const gmName = String(body.gmName || "GM").trim().slice(0, 24) || "GM";
       const code = makeCode(db);
@@ -246,7 +281,7 @@ export async function start(port = 0) {
         code,
         gmToken: makeToken(),
         gmName,
-        seats: {},
+        seats: Object.create(null),
         chats: [],
         statements: [],
         seq: 1,
@@ -261,7 +296,8 @@ export async function start(port = 0) {
 
     const join = url.pathname.match(/^\/api\/games\/([A-Z0-9]{4})\/join$/);
     if (req.method === "POST" && join) {
-      const game = db.games[join[1]];
+      if (!allow(`join:${clientKey(req)}`, 400)) throw new Error("Too many join attempts from here. Wait a few minutes.");
+      const game = Object.hasOwn(db.games, join[1]) ? db.games[join[1]] : null;
       if (!game) throw new Error("No game uses that code.");
       const body = await readBody(req);
       const seat = seatToken(game, body.name);
@@ -297,6 +333,9 @@ export async function start(port = 0) {
         body.seatName = session.viewer.name;
         if (body.type === "chat") body.from = "player";
       }
+      if (body.type === "chat" && !allow(`chat:${session.game.code}:${session.viewer.kind}:${session.viewer.name || "gm"}`, 40, 60 * 1000)) {
+        throw new Error("Too many messages. Wait a moment.");
+      }
       await mutate(session.game, body);
       send(res, 200, { ok: true, state: present(session.game, session.viewer) });
       return;
@@ -321,20 +360,40 @@ export async function start(port = 0) {
   timerPulse.unref();
 
   const wss = new WebSocketServer({ server, path: "/ws" });
-  wss.on("connection", (ws, req) => {
-    const url = new URL(req.url, "http://localhost");
-    const session = findToken(url.searchParams.get("token"));
-    if (!session) {
-      ws.close(4001, "bad token");
-      return;
-    }
-    const client = { ws, token: url.searchParams.get("token") };
-    if (!sockets.has(session.game.code)) sockets.set(session.game.code, new Set());
-    sockets.get(session.game.code).add(client);
-    broadcast(session.game);
-    ws.on("close", () => {
-      sockets.get(session.game.code)?.delete(client);
+  wss.on("connection", (ws) => {
+    let client = null;
+    let gameCode = "";
+    const authTimer = setTimeout(() => {
+      if (!client) ws.close(4001, "auth timeout");
+    }, 5000);
+    ws.on("message", (raw) => {
+      if (client) return;
+      let message;
+      try {
+        message = JSON.parse(String(raw));
+      } catch {
+        ws.close(4001, "bad auth");
+        return;
+      }
+      const token = typeof message?.token === "string" ? message.token : "";
+      const session = message?.type === "auth" ? findToken(token) : null;
+      if (!session) {
+        ws.close(4001, "bad token");
+        return;
+      }
+      clearTimeout(authTimer);
+      client = { ws, token };
+      gameCode = session.game.code;
+      if (!sockets.has(gameCode)) sockets.set(gameCode, new Set());
+      sockets.get(gameCode).add(client);
       broadcast(session.game);
+    });
+    ws.on("close", () => {
+      clearTimeout(authTimer);
+      if (!client) return;
+      sockets.get(gameCode)?.delete(client);
+      const game = Object.hasOwn(db.games, gameCode) ? db.games[gameCode] : null;
+      if (game) broadcast(game);
     });
   });
 

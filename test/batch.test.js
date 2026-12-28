@@ -687,9 +687,16 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     assert.equal(back.presence, undefined);
     const table = (await call(port, "/api/state", { token: created.data.gmToken })).data;
     assert.equal(table.players.length, 5);
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(ava.data.token)}`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await new Promise((resolve, reject) => {
-      ws.once("open", resolve);
+      ws.once("open", () => {
+        ws.send(JSON.stringify({ type: "auth", token: ava.data.token }));
+        resolve();
+      });
+      ws.once("error", reject);
+    });
+    await new Promise((resolve, reject) => {
+      ws.once("message", resolve);
       ws.once("error", reject);
     });
     const online = (await call(port, "/api/state", { token: created.data.gmToken })).data;

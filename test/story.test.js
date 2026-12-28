@@ -97,7 +97,8 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     assert.match(text, /\[MISSING WORDS, see Q1\]/);
     assert.equal(text.includes("quiet hope"), false);
     const socket = await new Promise((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(ava.token)}`);
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      ws.on("open", () => ws.send(JSON.stringify({ type: "auth", token: ava.token })));
       ws.on("message", (buf) => {
         ws.close();
         resolve(JSON.parse(buf.toString()));

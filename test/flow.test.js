@@ -122,8 +122,9 @@ async function call(port, path, { token, key, body } = {}) {
 }
 
 function wsState(port, token) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   const message = new Promise((resolve, reject) => {
+    ws.once("open", () => ws.send(JSON.stringify({ type: "auth", token })));
     ws.once("message", (buf) => resolve(JSON.parse(buf.toString())));
     ws.once("error", reject);
   });
