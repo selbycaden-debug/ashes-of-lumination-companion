@@ -6,16 +6,18 @@
     "node": "22.x"
   },
   "scripts": {
-    "build": "node sim/build-engine.mjs && vite build",
+    "build": "node sim/build-engine.mjs && vite build && node scripts/migrate.mjs",
     "start": "npm run build && node server/index.js",
     "dev": "node server/index.js",
-    "test": "node sim/build-engine.mjs && node test/regression.mjs && node --test test/live.test.js test/flow.test.js test/batch.test.js test/story.test.js test/briefing.test.js",
+    "test": "node sim/build-engine.mjs && node test/regression.mjs && NODE_ENV=test node --test test/live.test.js test/flow.test.js test/batch.test.js test/story.test.js test/briefing.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/vite": "^4.1.17",
     "@vitejs/plugin-react": "^5.1.1",
     "esbuild": "^0.28.2",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

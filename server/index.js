@@ -7,23 +7,13 @@ import { WebSocketServer } from "ws";
 import { finishedRecord, freshTable, reduce, viewFor } from "./table.mjs";
 import { applyStory, ensureStory, storyView } from "./story.mjs";
 import { loadBriefing } from "./briefing.mjs";
+import { sql } from "./db.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
-const DATA = path.join(ROOT, "data", "games.json");
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-function load() {
-  try {
-    const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
-    return { games: data.games || {}, history: data.history || [] };
-  } catch {
-    return { games: {}, history: [] };
-  }
-}
-
-function save(db) {
-  fs.mkdirSync(path.dirname(DATA), { recursive: true });
+function snapshot(db) {
   const copy = { games: {}, history: db.history || [] };
   for (const [code, game] of Object.entries(db.games)) {
     copy.games[code] = {
@@ -38,7 +28,23 @@ function save(db) {
       engine: game.engine,
     };
   }
-  fs.writeFileSync(DATA, JSON.stringify(copy));
+  return copy;
+}
+
+async function load() {
+  const rows = await sql("select payload from companion_state where id = $1", ["main"]);
+  const data = rows[0]?.payload;
+  const parsed = typeof data === "string" ? JSON.parse(data) : data;
+  return { games: parsed?.games || {}, history: parsed?.history || [] };
+}
+
+async function save(db) {
+  const copy = snapshot(db);
+  await sql(
+    `insert into companion_state (id, payload) values ($1, $2::jsonb)
+     on conflict (id) do update set payload = excluded.payload`,
+    ["main", JSON.stringify(copy)],
+  );
 }
 
 function makeCode(db) {
@@ -86,12 +92,12 @@ function readBody(req) {
   });
 }
 
-export function start(port = 0) {
-  const db = load();
+export async function start(port = 0) {
+  const db = await load();
   const sockets = new Map();
 
-  function persist() {
-    save(db);
+  async function persist() {
+    await save(db);
   }
 
   function findToken(token) {
@@ -161,10 +167,10 @@ export function start(port = 0) {
     }
   }
 
-  function mutate(game, action) {
+  async function mutate(game, action) {
     if (typeof action.type === "string" && action.type.startsWith("story-")) {
       applyStory(game, action);
-      persist();
+      await persist();
       broadcast(game);
       return;
     }
@@ -179,7 +185,7 @@ export function start(port = 0) {
       const seatName = who?.name || action.seatName || "";
       const name = from === "gm" ? "GM" : seatName || "Player";
       game.chats.push({ id: game.seq++, channel: "gm", from, playerId: who?.id || playerId, name, seatName, text });
-      persist();
+      await persist();
       broadcast(game);
       return;
     }
@@ -202,7 +208,7 @@ export function start(port = 0) {
         if (match) chat.playerId = match.id;
       }
     }
-    persist();
+    await persist();
     broadcast(game);
   }
 
@@ -248,7 +254,7 @@ export function start(port = 0) {
         engine: freshTable(),
       };
       db.games[code] = game;
-      persist();
+      await persist();
       send(res, 200, { ok: true, code, gmToken: game.gmToken, gmName });
       return;
     }
@@ -259,7 +265,7 @@ export function start(port = 0) {
       if (!game) throw new Error("No game uses that code.");
       const body = await readBody(req);
       const seat = seatToken(game, body.name);
-      persist();
+      await persist();
       broadcast(game);
       const player = game.engine.players.find((p) => p.name === seat.name);
       send(res, 200, { ok: true, token: seat.token, playerId: player?.id || seat.name, code: game.code, rejoined: seat.rejoined });
@@ -291,7 +297,7 @@ export function start(port = 0) {
         body.seatName = session.viewer.name;
         if (body.type === "chat") body.from = "player";
       }
-      mutate(session.game, body);
+      await mutate(session.game, body);
       send(res, 200, { ok: true, state: present(session.game, session.viewer) });
       return;
     }
@@ -309,8 +315,7 @@ export function start(port = 0) {
           ? null
           : { ...timer, status: "expired", endsAt: null, remainingMs: 0 },
       };
-      persist();
-      broadcast(game);
+      persist().catch(() => {}).finally(() => broadcast(game));
     }
   }, 400);
   timerPulse.unref();

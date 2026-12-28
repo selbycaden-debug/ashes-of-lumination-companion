@@ -6,6 +6,7 @@ sim/.generated/
 sim/out/
 data/
 data/games.json
+.pglite/
 test-results/
 playwright-report/
 blob-report/
