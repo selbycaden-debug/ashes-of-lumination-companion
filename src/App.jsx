@@ -112,7 +112,7 @@ async function api(path, { token, body, method } = {}) {
  return data;
 }
 
-function useSeat(token) {
+function useSeat(token, onInvalid) {
  const [state, setState] = useState(null);
  const [connected, setConnected] = useState(false);
  const [error, setError] = useState("");
@@ -122,7 +122,13 @@ function useSeat(token) {
  let ws;
  let stop = false;
  let timer;
- const pull = () => api("/api/state", { token }).then(setState).catch((err) => setError(err.message));
+ const pull = () => api("/api/state", { token }).then((next) => {
+  setError("");
+  setState(next);
+ }).catch((err) => {
+  setError(err.message);
+  if (/seat token is not valid/i.test(err.message)) onInvalid?.();
+ });
  const connect = () => {
  const proto = location.protocol === "https:" ? "wss" : "ws";
  ws = new WebSocket(`${proto}://${location.host}/ws`);
@@ -135,8 +141,12 @@ function useSeat(token) {
  const msg = JSON.parse(event.data);
  if (msg.state) setState(msg.state);
  };
- ws.onclose = () => {
+ ws.onclose = (event) => {
  setConnected(false);
+ if (event.code === 4001) {
+  onInvalid?.();
+  return;
+ }
  if (!stop) timer = setTimeout(connect, 1200);
  };
  };
@@ -152,7 +162,7 @@ function useSeat(token) {
  document.removeEventListener("visibilitychange", onVis);
  ws?.close();
  };
- }, [token]);
+ }, [token, onInvalid]);
 
  async function act(action) {
  setError("");
@@ -178,7 +188,12 @@ export default function App() {
  localStorage.setItem(THEME_KEY, next);
  setTheme(next);
  }
- const seat = useSeat(token);
+ const dropSeat = useMemo(() => () => {
+ localStorage.removeItem(TOKEN_KEY);
+ localStorage.removeItem(SAVED_KEY);
+ setToken("");
+ }, []);
+ const seat = useSeat(token, dropSeat);
 
  function remember(next, meta) {
  localStorage.setItem(TOKEN_KEY, next);
@@ -276,16 +291,6 @@ function Gate({ presetCode, onToken }) {
  await api("/api/state", { token: saved.token });
  onToken(saved.token, saved);
  } catch (err) {
- if (saved.kind === "player" && saved.code && saved.name) {
- try {
- const data = await api(`/api/games/${saved.code}/join`, { body: { name: saved.name } });
- onToken(data.token, { name: saved.name, code: data.code, kind: "player" });
- return;
- } catch (joinErr) {
- setError(joinErr.message);
- return;
- }
- }
  setError(err.message);
  } finally {
  setBusy(false);
@@ -594,6 +599,7 @@ function Lobby({ state, act, link }) {
  <section className="panel p-4">
  <h2 className="serif text-2xl">Seats</h2>
  {state.seats.length === 0 && <p className="mt-2">No one has sat down yet. Share the code.</p>}
+ <p className="mt-2 text-sm">If someone loses their phone, free their seat so they can join again from a new one.</p>
  <ul className="mt-2 grid gap-2" data-testid="seat-list">
  {state.seats.map((seat, index) => (
  <li key={seat.id} className="flex items-center justify-between gap-2">
@@ -601,6 +607,7 @@ function Lobby({ state, act, link }) {
  <span className="flex gap-2">
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "up" })}>Up</button>
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "down" })}>Down</button>
+ <button type="button" className="tap rounded-lg border px-3" data-testid="free-seat" onClick={() => act({ type: "free-seat", name: seat.name })}>Free seat</button>
  </span>
  </li>
  ))}
@@ -936,6 +943,7 @@ function GmTable({ state, act }) {
  <button type="button" className="u" data-testid="undo-kill" onClick={() => act({ type: "undo-kill", playerId: player.id })}>Undo kill</button>
  <button type="button" data-testid="gm-mire" disabled={player.alignment === "Ashen"} title={player.alignment === "Ashen" ? "Ashen are immune" : "Set Mire Touched"} onClick={() => act({ type: "gm-mire", playerId: player.id })}>Set Mire Touched</button>
  <button type="button" data-testid="undo-mire" onClick={() => act({ type: "undo-mire", playerId: player.id })}>Undo Mire Touched</button>
+ <button type="button" data-testid="free-seat" onClick={() => act({ type: "free-seat", name: player.name })}>Free seat</button>
  </div>
  <label className="mt-3 grid gap-1 text-xs">
  GM note

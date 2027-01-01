@@ -663,9 +663,9 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     const join = (name) => call(port, `/api/games/${code}/join`, { body: { name } });
     const ava = await join("Ava");
     const again = await join("Ava");
-    assert.equal(again.status, 200);
-    assert.equal(again.data.token, ava.data.token);
-    assert.equal(again.data.rejoined, true);
+    assert.equal(again.status, 400);
+    assert.match(again.data.error, /already seated/);
+    assert.equal((await call(port, "/api/state", { token: ava.data.token })).status, 200);
     for (const name of ["Ben", "Cara", "Dee", "Eli"]) assert.equal((await join(name)).status, 200);
     const gm = (body) => call(port, "/api/action", { token: created.data.gmToken, body });
     assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).data.seats.length, 5);
@@ -677,7 +677,8 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     assert.equal((await gm({ type: "resolve" })).data.state.phase, "ashFall");
     assert.equal((await gm({ type: "timer-start", minutes: 2 })).data.state.timer.status, "running");
     const mid = await join("ava");
-    assert.equal(mid.data.token, ava.data.token);
+    assert.equal(mid.status, 400);
+    assert.match(mid.data.error, /already seated/);
     const back = (await call(port, "/api/state", { token: ava.data.token })).data;
     assert.equal(back.you.roleId, roleId);
     assert.equal(back.you.alignment, before.you.alignment);
@@ -714,8 +715,13 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     assert.equal(dead.you.roleId, roleId);
     assert.equal((await gm({ type: "resolve" })).data.state.phase, "lumination");
     const later = await join("Ava");
-    assert.equal(later.data.token, ava.data.token);
-    const still = (await call(port, "/api/state", { token: later.data.token })).data;
+    assert.equal(later.status, 400);
+    assert.equal((await gm({ type: "free-seat", name: "Ava" })).status, 200);
+    assert.equal((await call(port, "/api/state", { token: ava.data.token })).status, 401);
+    const reclaimed = await join("Ava");
+    assert.equal(reclaimed.status, 200);
+    assert.notEqual(reclaimed.data.token, ava.data.token);
+    const still = (await call(port, "/api/state", { token: reclaimed.data.token })).data;
     assert.equal(still.phase, "lumination");
     assert.equal(still.you.alive, false);
     assert.equal(still.you.roleId, roleId);

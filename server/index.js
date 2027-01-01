@@ -176,7 +176,7 @@ export async function start(port = 0) {
     if (knownPlayer || knownSetup) {
       const canonical = knownPlayer?.name || knownSetup;
       const existing = Object.entries(game.seats || {}).find(([, seat]) => seat.toLowerCase() === canonical.toLowerCase());
-      if (existing) return { token: existing[0], name: canonical, rejoined: true };
+      if (existing) throw new Error("That name is already seated. Ask the GM to free the seat if you need to join from another phone.");
       const token = makeToken();
       game.seats[token] = canonical;
       return { token, name: canonical, rejoined: true };
@@ -202,6 +202,22 @@ export async function start(port = 0) {
   async function mutate(game, action) {
     if (typeof action.type === "string" && action.type.startsWith("story-")) {
       applyStory(game, action);
+      await persist();
+      broadcast(game);
+      return;
+    }
+    if (action.type === "free-seat") {
+      const clean = String(action.name || "").trim();
+      if (!clean) throw new Error("Choose a seat to free.");
+      const entry = Object.entries(game.seats || {}).find(([, seat]) => seat.toLowerCase() === clean.toLowerCase());
+      if (!entry) throw new Error("That seat is already free.");
+      const [token] = entry;
+      delete game.seats[token];
+      for (const client of sockets.get(game.code) || []) {
+        if (client.token !== token) continue;
+        client.ws.close(4001, "seat freed");
+        sockets.get(game.code)?.delete(client);
+      }
       await persist();
       broadcast(game);
       return;

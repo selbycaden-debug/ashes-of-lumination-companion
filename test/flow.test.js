@@ -216,9 +216,8 @@ async function playTable(port, count) {
     players.push(joined.data);
   }
   const overflow = await call(port, `/api/games/${code}/join`, { body: { name: "P" + String(count).padStart(2, "0") } });
-  assert.equal(overflow.status, 200, overflow.data.error || "");
-  assert.equal(overflow.data.rejoined, true);
-  assert.equal(overflow.data.token, players[count - 1].token);
+  assert.equal(overflow.status, 400, overflow.data.error || "");
+  assert.match(overflow.data.error, /already seated/);
   if (count === 20) {
     const extra = await call(port, `/api/games/${code}/join`, { body: { name: "Extra" } });
     assert.equal(extra.status, 400);
