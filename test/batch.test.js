@@ -664,7 +664,7 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     const ava = await join("Ava");
     const again = await join("Ava");
     assert.equal(again.status, 400);
-    assert.match(again.data.error, /already seated/);
+    assert.equal(again.data.error, "That room could not be joined.");
     assert.equal((await call(port, "/api/state", { token: ava.data.token })).status, 200);
     for (const name of ["Ben", "Cara", "Dee", "Eli"]) assert.equal((await join(name)).status, 200);
     const gm = (body) => call(port, "/api/action", { token: created.data.gmToken, body });
@@ -678,7 +678,7 @@ test("a player can rejoin the same seat in any phase, and the GM sees who is con
     assert.equal((await gm({ type: "timer-start", minutes: 2 })).data.state.timer.status, "running");
     const mid = await join("ava");
     assert.equal(mid.status, 400);
-    assert.match(mid.data.error, /already seated/);
+    assert.equal(mid.data.error, "That room could not be joined.");
     const back = (await call(port, "/api/state", { token: ava.data.token })).data;
     assert.equal(back.you.roleId, roleId);
     assert.equal(back.you.alignment, before.you.alignment);

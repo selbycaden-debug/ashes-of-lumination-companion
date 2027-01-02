@@ -50,7 +50,9 @@ export function freshTable() {
 }
 
 function cleanName(name) {
-  return String(name || "").trim().slice(0, 24);
+  const clean = String(name || "").trim().slice(0, 24);
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,23}$/u.test(clean)) return "";
+  return clean;
 }
 
 export function reduce(state, action) {

@@ -18,6 +18,10 @@ const MAX_CHATS = 500;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const JOIN_FAIL = "That room could not be joined.";
 const WS_MAX_PAYLOAD = 16 * 1024;
+const NAME_OK = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,23}$/u;
+const APP_ORIGINS = new Set([
+  "https://ashes-of-lumination.apps.grok.bot",
+]);
 
 function dict(value) {
   const out = Object.create(null);
@@ -43,6 +47,7 @@ function snapshot(db) {
       statements: game.statements || [],
       seq: game.seq || 1,
       story: game.story || null,
+      lastActive: game.lastActive || Date.now(),
       engine: game.engine,
     };
   }
@@ -55,7 +60,10 @@ async function load() {
   const parsed = typeof data === "string" ? JSON.parse(data) : data;
   const games = dict(parsed?.games);
   for (const game of Object.values(games)) {
-    if (game && typeof game === "object") game.seats = dict(game.seats);
+    if (game && typeof game === "object") {
+      game.seats = dict(game.seats);
+      if (!game.lastActive) game.lastActive = Date.now();
+    }
   }
   return { games, history: parsed?.history || [] };
 }
@@ -93,6 +101,38 @@ function makeToken() {
   return randomBytes(24).toString("hex");
 }
 
+function cleanPlayerName(value) {
+  const clean = String(value || "").trim().slice(0, 24);
+  if (!clean || !NAME_OK.test(clean)) return "";
+  return clean;
+}
+
+function idleLimitMs() {
+  const raw = Number(process.env.IDLE_ROOM_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 6 * 60 * 60 * 1000;
+}
+
+function originAllowed(req) {
+  const origin = String(req.headers.origin || "").trim();
+  if (!origin) return true;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (APP_ORIGINS.has(parsed.origin)) return true;
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1") return true;
+  if (host.endsWith(".onrender.com")) return true;
+  const reqHost = String(req.headers.host || "").split(":")[0].toLowerCase();
+  return Boolean(reqHost && host === reqHost);
+}
+
+function touch(game) {
+  game.lastActive = Date.now();
+}
+
 function send(res, status, body, type = "application/json") {
   const payload = type === "application/json" ? JSON.stringify(body) : body;
   res.writeHead(status, {
@@ -122,7 +162,7 @@ function readBody(req) {
   });
 }
 
-export async function start(port = 0) {
+export async function start(port = 0, options = {}) {
   const db = await load();
   db.games = dict(db.games);
   const sockets = new Map();
@@ -182,14 +222,14 @@ export async function start(port = 0) {
   }
 
   function seatToken(game, name) {
-    const clean = String(name || "").trim().slice(0, 24);
-    if (!clean) throw new Error("Enter a name.");
+    const clean = cleanPlayerName(name);
+    if (!clean) throw new Error(JOIN_FAIL);
     const knownPlayer = (game.engine.players || []).find((p) => p.name.toLowerCase() === clean.toLowerCase());
     const knownSetup = (game.engine.setupNames || []).find((n) => n.toLowerCase() === clean.toLowerCase());
     if (knownPlayer || knownSetup) {
       const canonical = knownPlayer?.name || knownSetup;
       const existing = Object.entries(game.seats || {}).find(([, seat]) => seat.toLowerCase() === canonical.toLowerCase());
-      if (existing) throw new Error("That name is already seated. Ask the GM to free the seat if you need to join from another phone.");
+      if (existing) throw new Error(JOIN_FAIL);
       const token = makeToken();
       game.seats[token] = canonical;
       return { token, name: canonical, rejoined: true };
@@ -307,7 +347,7 @@ export async function start(port = 0) {
       if (!allow(`create:${clientKey(req)}`, 30)) throw new Error("Too many tables were opened from here. Wait a few minutes.");
       if (Object.keys(db.games).length >= MAX_GAMES) throw new Error("The table list is full. Finish or leave an older game.");
       const body = await readBody(req);
-      const gmName = String(body.gmName || "GM").trim().slice(0, 24) || "GM";
+      const gmName = cleanPlayerName(body.gmName) || "GM";
       const code = makeCode(db);
       const game = {
         code,
@@ -317,6 +357,7 @@ export async function start(port = 0) {
         chats: [],
         statements: [],
         seq: 1,
+        lastActive: Date.now(),
         story: { arcId: "portal-arc", pronouns: {}, active: null, preview: null },
         engine: freshTable(),
       };
@@ -330,16 +371,21 @@ export async function start(port = 0) {
     if (req.method === "POST" && join) {
       if (!allow(`http:${clientKey(req)}`, 2400, 60 * 1000)) throw new Error("Too many requests from here. Wait a moment.");
       if (!allow(`join:${clientKey(req)}`, 300)) throw new Error("Too many join attempts from here. Wait a few minutes.");
+      let body;
+      try {
+        body = await readBody(req);
+      } catch {
+        throw new Error(JOIN_FAIL);
+      }
       const game = findGame(db, join[1]);
       if (!game) throw new Error(JOIN_FAIL);
-      const body = await readBody(req);
       let seat;
       try {
         seat = seatToken(game, body.name);
-      } catch (error) {
-        if (error.message === JOIN_FAIL || /already seated|Enter a name|already at the table|table is full/i.test(error.message)) throw error;
+      } catch {
         throw new Error(JOIN_FAIL);
       }
+      touch(game);
       await persist();
       broadcast(game);
       const player = game.engine.players.find((p) => p.name === seat.name);
@@ -361,6 +407,7 @@ export async function start(port = 0) {
     const tokenKey = session.viewer.kind === "gm" ? session.game.gmToken : (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     if (req.method === "GET" && url.pathname === "/api/state") {
       if (!allow(`state:${tokenKey}`, 240, 60 * 1000)) throw new Error("Too many requests. Wait a moment.");
+      touch(session.game);
       send(res, 200, present(session.game, session.viewer));
       return;
     }
@@ -378,6 +425,7 @@ export async function start(port = 0) {
       if (body.type === "chat" && !allow(`chat:${session.game.code}:${session.viewer.kind}:${session.viewer.name || "gm"}`, 30, 60 * 1000)) {
         throw new Error("Too many messages. Wait a moment.");
       }
+      touch(session.game);
       await mutate(session.game, body);
       send(res, 200, { ok: true, state: present(session.game, session.viewer) });
       return;
@@ -401,8 +449,41 @@ export async function start(port = 0) {
   }, 400);
   timerPulse.unref();
 
-  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: WS_MAX_PAYLOAD, perMessageDeflate: false });
+  const idleMs = Number(options.idleMs) > 0 ? Number(options.idleMs) : idleLimitMs();
+  const idleSweep = setInterval(() => {
+    const cutoff = Date.now() - idleMs;
+    let changed = false;
+    for (const [code, game] of Object.entries(db.games)) {
+      if ((game.lastActive || 0) > cutoff) continue;
+      for (const client of sockets.get(code) || []) {
+        try { client.ws.close(4001, "table expired"); } catch {}
+      }
+      sockets.delete(code);
+      delete db.games[code];
+      changed = true;
+    }
+    if (changed) persist().catch(() => {});
+  }, Math.min(60 * 1000, Math.max(50, idleMs)));
+  idleSweep.unref();
+
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws",
+    maxPayload: WS_MAX_PAYLOAD,
+    perMessageDeflate: false,
+    verifyClient: (info, done) => {
+      if (!originAllowed(info.req)) {
+        done(false, 403, "Forbidden");
+        return;
+      }
+      done(true);
+    },
+  });
+  wss.on("error", () => {});
   wss.on("connection", (ws, req) => {
+    ws.on("error", () => {
+      try { ws.close(); } catch {}
+    });
     if (!allow(`ws:${clientKey(req)}`, 60)) {
       ws.close(4008, "rate limited");
       return;
@@ -455,6 +536,7 @@ export async function start(port = 0) {
         port: address.port,
         close() {
           clearInterval(timerPulse);
+          clearInterval(idleSweep);
           wss.close();
           return new Promise((done) => server.close(() => done()));
         },

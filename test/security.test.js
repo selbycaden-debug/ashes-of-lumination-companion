@@ -60,7 +60,7 @@ test("finding 1: a second client cannot reclaim an occupied seat by name", async
     const ava = table.players[0];
     const stolen = await call(port, `/api/games/${table.code}/join`, { body: { name: "ava" } });
     assert.equal(stolen.status, 400);
-    assert.match(stolen.data.error, /already seated/);
+    assert.equal(stolen.data.error, "That room could not be joined.");
     assert.equal(stolen.data.token, undefined);
     const original = await call(port, "/api/state", { token: ava.token });
     assert.equal(original.status, 200);
@@ -234,7 +234,7 @@ test("finding 8: room codes are longer and join errors stay uniform", async () =
     assert.equal(missing.data.error, dealt.data.error);
     assert.equal(missing.data.error, "That room could not be joined.");
     assert.equal(lower.status, 400);
-    assert.match(lower.data.error, /already seated/);
+    assert.equal(lower.data.error, "That room could not be joined.");
   } finally {
     await close();
   }
