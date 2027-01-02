@@ -35,7 +35,7 @@ import {
   MAX_PLAYERS,
   buildReminders,
 } from "../sim/dist/engine.js";
-import { applyScriptAction, legalAshMoves, legalDayMoves } from "../sim/lib/actions.mjs";
+import { applyScriptAction, canLastShot, legalAshMoves, legalDayMoves } from "../sim/lib/actions.mjs";
 
 export function freshTable() {
   return {
@@ -267,13 +267,16 @@ export function reduce(state, action) {
       return submit(state, action);
     case "vote": {
       if (state.phase !== "dawnAccord") throw new Error("Voting is closed.");
+      const voter = state.players.find((p) => p.id === action.playerId);
+      if (!voter) throw new Error("Unknown player.");
+      assertLegalVote(state, voter, action.choice);
       const existing = (state.votes || {})[action.playerId];
       if (existing && existing !== action.choice) throw new Error("Vote submitted.");
       if (existing) return state;
       return castPlayerVote(state, action.playerId, action.choice);
     }
     case "invite-response":
-      return applyScriptAction(state, { player: action.playerId, action: "answerInvite", accept: Boolean(action.accept) });
+      return answerInvite(state, action);
     case "notes": {
       const text = String(action.text || "").slice(0, 4000);
       return {
@@ -304,16 +307,158 @@ export function reduce(state, action) {
   }
 }
 
-function submit(state, action) {
+function personByTarget(state, targetId) {
+  if (!targetId || targetId === "skip") return null;
+  return state.players.find((p) => p.id === targetId || p.name === targetId) || null;
+}
+
+function submittedAbility(action) {
+  let ability = action.ability || action.kind || "";
+  if (ability === "scar") ability = "dayKill";
+  if (ability === "night") ability = action.ability || "";
+  if (ability === "invite") ability = "invites";
+  if (ability === "recruit-shield") ability = "syndShield";
+  return ability;
+}
+
+function holdsInvite(state, player) {
+  return legalDayMoves(state, player).some((move) => move.action === "invite") || (
+    player.alive &&
+    state.phase === "lumination" &&
+    (player.roleId === "the-syndic" || player.tempRoleId === "the-syndic" || (player.roleId === "the-echo-thief" && state.echoCopyRoleId === "the-syndic"))
+  );
+}
+
+function pendingSyndicInvite(state, player) {
+  if (!player?.alive || player.syndicateMember) return false;
+  if (state.phase !== "lumination") return false;
+  if ((state.inviteAnswered || {})[player.id] === state.round) return false;
+  const invited = (state.results || []).some(
+    (row) => row.playerId === player.id && Number(row.round) === Number(state.round) && String(row.text || "").startsWith("The Syndic has invited you"),
+  );
+  if (!invited) return false;
+  return (state.actions || []).some((item) => {
+    if (item.round !== state.round || item.phase !== "lumination" || item.label !== "Syndic invite") return false;
+    if (!(item.targets || []).includes(player.id)) return false;
+    const actor = state.players.find((p) => p.id === item.playerId);
+    return Boolean(actor && holdsInvite(state, actor));
+  });
+}
+
+function answerInvite(state, action) {
   const player = state.players.find((p) => p.id === action.playerId);
   if (!player) throw new Error("Unknown player.");
+  if (!pendingSyndicInvite(state, player)) throw new Error("There is no syndicate invite for you this round.");
+  const next = applyScriptAction(state, { player: player.id, action: "answerInvite", accept: Boolean(action.accept) });
+  return { ...next, inviteAnswered: { ...(state.inviteAnswered || {}), [player.id]: state.round } };
+}
+
+function assertLegalVote(state, player, choice) {
+  const ballot = new Set((state.nominees || []).filter(Boolean));
+  if (player.alive) {
+    if (choice !== "skip" && !ballot.has(choice)) throw new Error("That vote is not on the ballot.");
+    return;
+  }
+  if (!player.finalVoteAvailable) throw new Error("You cannot vote.");
+  if (choice !== "SAVE" && !ballot.has(choice)) throw new Error("That vote is not on the ballot.");
+}
+
+function assertLegalSubmit(state, player, action) {
   if (action.kind === "nomination") {
     if (state.phase !== "dawnAccord") throw new Error("You cannot nominate now.");
     if (!player.alive) throw new Error("You cannot nominate.");
+    const target = personByTarget(state, action.targetId);
+    if (!target?.alive) throw new Error("Choose a living player.");
+    return;
+  }
+  if (action.targetId && action.targetId2 && String(action.targetId) === String(action.targetId2)) {
+    throw new Error("Pick two different players.");
+  }
+  const ability = submittedAbility(action);
+  const skip = Boolean(action.skip || action.targetId === "skip");
+  if (ability === "syndShield") {
+    if (state.phase !== "ashFall" || !player.alive || !player.syndShield) throw new Error("That action is not available.");
+    return;
+  }
+  if (ability === "lastShot") {
+    if (!canLastShot(state, player)) throw new Error("That action is not available.");
+    const target = personByTarget(state, action.targetId);
+    if (!target?.alive || target.id === player.id) throw new Error("Choose another living player.");
+    return;
+  }
+  if (ability === "invites") {
+    if (state.phase !== "lumination" || !holdsInvite(state, player)) throw new Error("That action is not available.");
+    const allowed = new Set(legalDayMoves(state, player).filter((move) => move.action === "invite").map((move) => move.target));
+    const ids = Array.isArray(action.ids) ? action.ids : [];
+    for (const id of ids) {
+      const target = personByTarget(state, id);
+      if (!target || !allowed.has(target.name)) throw new Error("That action is not available.");
+    }
+    return;
+  }
+  if (state.phase === "ashFall") {
+    if (!player.alive) throw new Error("That action is not available.");
+    const moves = legalAshMoves(state, player);
+    const wanted = ability === "inheritedKill" ? "inheritedKill" : ability;
+    const pool = moves.filter((move) => move.action === wanted);
+    if (!pool.length) throw new Error("That action is not available.");
+    if (skip) {
+      if (!pool.some((move) => move.skip)) throw new Error("That action is not available.");
+      return;
+    }
+    const target = personByTarget(state, action.targetId);
+    if (!target) throw new Error("That action is not available.");
+    if (wanted === "parallax" || wanted === "swap") {
+      const target2 = personByTarget(state, action.targetId2);
+      if (!target2 || target.id === target2.id) throw new Error("That action is not available.");
+      if (!pool.some((move) => move.target === target.name && move.target2 === target2.name)) throw new Error("That action is not available.");
+      return;
+    }
+    if (!pool.some((move) => move.target === target.name)) throw new Error("That action is not available.");
+    return;
+  }
+  if (state.phase === "lumination") {
+    if (!player.alive) throw new Error("That action is not available.");
+    const moves = legalDayMoves(state, player);
+    const pool = moves.filter((move) => move.action === ability);
+    if (!pool.length) throw new Error("That action is not available.");
+    if (skip) {
+      if (!pool.some((move) => move.skip)) throw new Error("That action is not available.");
+      return;
+    }
+    const target = personByTarget(state, action.targetId);
+    if (!target) throw new Error("That action is not available.");
+    if (ability === "question") {
+      if (!action.roleId || !pool.some((move) => move.target === target.name && move.role === action.roleId)) {
+        throw new Error("That action is not available.");
+      }
+      return;
+    }
+    if (ability === "summon") {
+      const target2 = personByTarget(state, action.targetId2);
+      if (!target2 || target.id === target2.id) throw new Error("That action is not available.");
+      if (!pool.some((move) => move.target === target.name && move.target2 === target2.name)) throw new Error("That action is not available.");
+      return;
+    }
+    if (!pool.some((move) => move.target === target.name)) throw new Error("That action is not available.");
+    return;
+  }
+  throw new Error("That action is not available.");
+}
+
+function submit(state, action) {
+  const player = state.players.find((p) => p.id === action.playerId);
+  if (!player) throw new Error("Unknown player.");
+  if (action.kind === "statement") throw new Error("There is no public statement.");
+  const pendingAbility = submittedAbility(action);
+  if (state.phase !== "ashFall" && pendingAbility && actionLocked(state, player, pendingAbility)) {
+    throw new Error("Action submitted.");
+  }
+  assertLegalSubmit(state, player, action);
+  if (action.kind === "nomination") {
     if ((state.nominations || {})[player.id]) throw new Error("Nomination submitted.");
     return refreshBallot(castNomination(state, player.id, action.targetId));
   }
-  if (action.kind === "statement") throw new Error("There is no public statement.");
   const script = {
     player: player.id,
     action: action.ability || action.kind,
@@ -415,7 +560,22 @@ function advance(state, action = {}) {
 }
 
 function menuFor(state, player) {
-  if (!player?.alive || state.winner) return [];
+  if (!player || state.winner) return [];
+  if (!player.alive) {
+    const items = [];
+    if (canLastShot(state, player)) {
+      items.push({
+        id: "lastShot",
+        ability: "lastShot",
+        kind: "target",
+        label: "Fire one last Sunmark shot",
+        targets: state.players.filter((p) => p.alive && p.id !== player.id).map((p) => ({ id: p.id, name: p.name })),
+      });
+    }
+    const invited = pendingSyndicInvite(state, player);
+    if (invited) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
+    return items;
+  }
   const items = [];
   if (state.phase === "ashFall") {
     const moves = legalAshMoves(state, player);
@@ -522,8 +682,7 @@ function menuFor(state, player) {
         : { id: "vote", kind: "vote", label: player.alive ? "Vote" : "Cast your final vote", targets: options });
     }
   }
-  const invited = state.results.some((r) => r.playerId === player.id && r.text.startsWith("The Syndic has invited you") && !player.syndicateMember);
-  if (invited && player.alive) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
+  if (pendingSyndicInvite(state, player)) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
   return items;
 }
 

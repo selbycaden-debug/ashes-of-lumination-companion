@@ -36,7 +36,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await gm.goto("/");
   await gm.getByTestId("gm-name").fill("Caden");
   await gm.getByTestId("create-game").click();
-  await expect(gm.getByTestId("room-code")).toHaveText(/^[A-Z0-9]{4}$/);
+  await expect(gm.getByTestId("room-code")).toHaveText(/^[A-Z0-9]{8}$/);
   const code = (await gm.getByTestId("room-code").innerText()).trim();
 
   const players = [];
@@ -552,9 +552,14 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await fallen.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const label = (await fallen.locator("option").allInnerTexts()).find((item) => item.startsWith("Ava"));
   await fallen.selectOption({ label });
+  const gmToken = await gm.evaluate(() => JSON.parse(localStorage.getItem("aol-saved-seat") || "null")?.token);
+  const gmState = await (await request.get("/api/state", { headers: { authorization: `Bearer ${gmToken}` } })).json();
+  const avaSeat = gmState.players.find((person) => person.name === "Ava");
+  expect((await request.post("/api/action", { headers: { authorization: `Bearer ${gmToken}` }, data: { type: "gm-kill", playerId: avaSeat.id } })).ok()).toBeTruthy();
   await gm.getByTestId("story-push").click();
   await expect(player.getByTestId("story-fallen-name")).toHaveText("Ava");
-  await expect(player.getByTestId("story-remnant")).toBeVisible();
+  await expect(player.getByTestId("story-remnant")).toHaveCount(0);
+  await expect(player.getByTestId("story-lock")).not.toContainText("Lumen");
   await expect(player.getByTestId("story-lock")).toContainText("She stirred");
   await expect(player.getByTestId("story-lock")).toContainText("[MISSING WORDS, see Q1]");
   await player.screenshot({ path: "/opt/cursor/artifacts/story-night-1.png" });

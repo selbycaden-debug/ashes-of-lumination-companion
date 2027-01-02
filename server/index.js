@@ -12,9 +12,12 @@ import { sql } from "./db.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 8;
 const MAX_GAMES = 300;
 const MAX_CHATS = 500;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
+const JOIN_FAIL = "That room could not be joined.";
+const WS_MAX_PAYLOAD = 16 * 1024;
 
 function dict(value) {
   const out = Object.create(null);
@@ -70,10 +73,20 @@ function makeCode(db) {
   let next = "";
   do {
     next = "";
-    const bytes = randomBytes(4);
+    const bytes = randomBytes(CODE_LENGTH);
     for (const b of bytes) next += ALPHABET[b % ALPHABET.length];
   } while (db.games[next]);
   return next;
+}
+
+function normalizeCode(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
+function findGame(db, code) {
+  const key = normalizeCode(code);
+  if (!key || !Object.hasOwn(db.games, key)) return null;
+  return db.games[key];
 }
 
 function makeToken() {
@@ -181,7 +194,7 @@ export async function start(port = 0) {
       game.seats[token] = canonical;
       return { token, name: canonical, rejoined: true };
     }
-    if (game.engine.dealt) throw new Error("The game has already been dealt.");
+    if (game.engine.dealt) throw new Error(JOIN_FAIL);
     game.engine = reduce(game.engine, { type: "add-player", name: clean });
     const token = makeToken();
     game.seats[token] = clean;
@@ -280,15 +293,18 @@ export async function start(port = 0) {
 
   async function route(req, res, url) {
     if (req.method === "GET" && url.pathname === "/api/health") {
+      if (!allow(`http:${clientKey(req)}`, 2400, 60 * 1000)) throw new Error("Too many requests from here. Wait a moment.");
       send(res, 200, { ok: true });
       return;
     }
     if (req.method === "GET" && url.pathname === "/api/briefing") {
+      if (!allow(`http:${clientKey(req)}`, 2400, 60 * 1000)) throw new Error("Too many requests from here. Wait a moment.");
       send(res, 200, loadBriefing());
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/games") {
-      if (!allow(`create:${clientKey(req)}`, 40)) throw new Error("Too many tables were opened from here. Wait a few minutes.");
+      if (!allow(`http:${clientKey(req)}`, 2400, 60 * 1000)) throw new Error("Too many requests from here. Wait a moment.");
+      if (!allow(`create:${clientKey(req)}`, 30)) throw new Error("Too many tables were opened from here. Wait a few minutes.");
       if (Object.keys(db.games).length >= MAX_GAMES) throw new Error("The table list is full. Finish or leave an older game.");
       const body = await readBody(req);
       const gmName = String(body.gmName || "GM").trim().slice(0, 24) || "GM";
@@ -310,13 +326,20 @@ export async function start(port = 0) {
       return;
     }
 
-    const join = url.pathname.match(/^\/api\/games\/([A-Z0-9]{4})\/join$/);
+    const join = url.pathname.match(/^\/api\/games\/([^/]+)\/join$/i);
     if (req.method === "POST" && join) {
-      if (!allow(`join:${clientKey(req)}`, 400)) throw new Error("Too many join attempts from here. Wait a few minutes.");
-      const game = Object.hasOwn(db.games, join[1]) ? db.games[join[1]] : null;
-      if (!game) throw new Error("No game uses that code.");
+      if (!allow(`http:${clientKey(req)}`, 2400, 60 * 1000)) throw new Error("Too many requests from here. Wait a moment.");
+      if (!allow(`join:${clientKey(req)}`, 300)) throw new Error("Too many join attempts from here. Wait a few minutes.");
+      const game = findGame(db, join[1]);
+      if (!game) throw new Error(JOIN_FAIL);
       const body = await readBody(req);
-      const seat = seatToken(game, body.name);
+      let seat;
+      try {
+        seat = seatToken(game, body.name);
+      } catch (error) {
+        if (error.message === JOIN_FAIL || /already seated|Enter a name|already at the table|table is full/i.test(error.message)) throw error;
+        throw new Error(JOIN_FAIL);
+      }
       await persist();
       broadcast(game);
       const player = game.engine.players.find((p) => p.name === seat.name);
@@ -335,11 +358,14 @@ export async function start(port = 0) {
       error.status = 401;
       throw error;
     }
+    const tokenKey = session.viewer.kind === "gm" ? session.game.gmToken : (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
     if (req.method === "GET" && url.pathname === "/api/state") {
+      if (!allow(`state:${tokenKey}`, 240, 60 * 1000)) throw new Error("Too many requests. Wait a moment.");
       send(res, 200, present(session.game, session.viewer));
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/action") {
+      if (!allow(`action:${tokenKey}`, 120, 60 * 1000)) throw new Error("Too many actions. Wait a moment.");
       const body = await readBody(req);
       if (session.viewer.kind === "player") {
         if (ensureStory(session.game).active) throw new Error("A story beat is on the table. Wait for the GM to release it.");
@@ -349,7 +375,7 @@ export async function start(port = 0) {
         body.seatName = session.viewer.name;
         if (body.type === "chat") body.from = "player";
       }
-      if (body.type === "chat" && !allow(`chat:${session.game.code}:${session.viewer.kind}:${session.viewer.name || "gm"}`, 40, 60 * 1000)) {
+      if (body.type === "chat" && !allow(`chat:${session.game.code}:${session.viewer.kind}:${session.viewer.name || "gm"}`, 30, 60 * 1000)) {
         throw new Error("Too many messages. Wait a moment.");
       }
       await mutate(session.game, body);
@@ -375,8 +401,12 @@ export async function start(port = 0) {
   }, 400);
   timerPulse.unref();
 
-  const wss = new WebSocketServer({ server, path: "/ws" });
-  wss.on("connection", (ws) => {
+  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: WS_MAX_PAYLOAD, perMessageDeflate: false });
+  wss.on("connection", (ws, req) => {
+    if (!allow(`ws:${clientKey(req)}`, 60)) {
+      ws.close(4008, "rate limited");
+      return;
+    }
     let client = null;
     let gameCode = "";
     const authTimer = setTimeout(() => {
@@ -384,6 +414,10 @@ export async function start(port = 0) {
     }, 5000);
     ws.on("message", (raw) => {
       if (client) return;
+      if (!allow(`ws-auth:${clientKey(req)}`, 40, 60 * 1000)) {
+        ws.close(4008, "rate limited");
+        return;
+      }
       let message;
       try {
         message = JSON.parse(String(raw));

@@ -86,7 +86,7 @@ test("a refused Red Scar still reaches the day-kill action, and the Mind list ca
     { name: "Ben", roleId: "the-lumen-guard" },
     { name: "Cam", roleId: "the-ashen-mind" },
   ]);
-  state = resolveAshFall(startRound(state, true));
+  state = resolveAshFall({ ...startRound({ ...state, holdWin: true }, true), holdWin: true });
   const red = state.players.find((p) => p.name === "Red");
   const ben = state.players.find((p) => p.name === "Ben");
   const refused = reduce(state, { type: "submit", playerId: red.id, kind: "scar", targetId: ben.id });

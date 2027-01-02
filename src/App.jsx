@@ -402,8 +402,8 @@ function StoryCard({ lock, preview = false }) {
  <div>
  <p className="story-kicker">Fallen in the night</p>
  <h3 data-testid="story-fallen-name">{lock.fallen.name}</h3>
- <p className="story-role">{lock.fallen.roleName}</p>
- <p className="story-team"><i />{lock.fallen.team}</p>
+ {lock.fallen.roleName ? <p className="story-role">{lock.fallen.roleName}</p> : null}
+ {lock.fallen.team ? <p className="story-team"><i />{lock.fallen.team}</p> : null}
  <p className="story-remnant-line">Now a remnant of the vanished</p>
  </div>
  </div>

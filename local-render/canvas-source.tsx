@@ -2308,23 +2308,45 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
   return next;
 }
 
+function dayKindOf(state: GameState, p: Player): DayKind {
+  const rid = effectiveRoleId(p);
+  let day: DayKind = roleOf(rid).day;
+  if (p.roleId === "the-echo-thief" && state.echoCopyRoleId !== "") day = roleOf(state.echoCopyRoleId).day;
+  if (p.roleId === "the-luminary-paradox") day = "none";
+  return day;
+}
+
+function lastShotReady(state: GameState, p: Player): boolean {
+  return (
+    p.roleId === "sunmark-shooter" &&
+    p.charges > 0 &&
+    state.phase === "dawnAccord" &&
+    state.hadExecution &&
+    state.lastExecutedRoleId === "sunmark-shooter" &&
+    state.lastExecutedName === p.name
+  );
+}
+
 function resolveLumination(state: GameState): GameState {
   let next = state;
   const acts = state.actions.filter((a: ActionSub) => a.round === state.round && a.phase === "lumination");
   for (const a of acts) {
     const actor = playerById(next.players, a.playerId);
     if (!actor || !actor.alive) continue;
+    const day = dayKindOf(next, actor);
     if (actor.failsafeCancelled && (a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0)) {
       next = addLog(next, actor.name + "'s day ability was cancelled.");
       if (a.label.indexOf("Red Scar") >= 0 && !a.skip && dd(next, "D48")) next = addResult(next, actor.id, "Your kill failed.");
       continue;
     }
     if (a.label.indexOf("Sunmark") >= 0) {
+      if (day !== "shot") continue;
       if (a.skip) continue;
       const tid = a.targets[0];
       if (tid) next = applySunmarkShot(next, actor.id, tid);
     }
     if (a.label.indexOf("Red Scar") >= 0) {
+      if (day !== "dayKill") continue;
       if (a.skip) continue;
       const t = a.targets[0] ? playerById(next.players, a.targets[0]) : undefined;
       if (!t || !t.alive) continue;
@@ -2755,6 +2777,7 @@ function submitPlayerAction(prev: GameState, p: Player, label: string, targets: 
     next = { ...next, summonedIds: targets.slice() };
   }
   if (label.indexOf("Sunmark last shot") >= 0 && targets[0] && !skip) {
+    if (!lastShotReady(prev, p)) return prev;
     next = applySunmarkShot(next, p.id, targets[0] as string);
   }
   if (label.indexOf("Self Known") >= 0) {
@@ -2768,6 +2791,8 @@ function submitPlayerAction(prev: GameState, p: Player, label: string, targets: 
 function inviteToSyndicate(prev: GameState, from: Player, toId: string): GameState {
   const to = playerById(prev.players, toId);
   if (!to) return prev;
+  if (!from.alive || prev.phase !== "lumination" || dayKindOf(prev, from) !== "invite") return prev;
+  if (!to.alive || to.id === from.id || to.syndicateMember) return prev;
   // Caden (Nov 18 card): an invited Ashen can refuse, like any invitee. Refusing means no join and no Syndic death.
   return addResult(
     addLog(prev, from.name + " invited " + to.name + " to the syndicate (private)."),
@@ -2777,6 +2802,13 @@ function inviteToSyndicate(prev: GameState, from: Player, toId: string): GameSta
 }
 
 function answerSyndicateInvite(prev: GameState, p: Player, accept: boolean): GameState {
+  const invited = prev.results.some(
+    (r: ResultMsg) =>
+      r.playerId === p.id &&
+      Number(r.round) === Number(prev.round) &&
+      r.text.indexOf("The Syndic has invited you") === 0,
+  );
+  if (!p.alive || prev.phase !== "lumination" || !invited) return prev;
   if (!accept) return addLog(prev, p.name + " declined a syndicate invite.");
   if (p.syndicateMember && p.roleId !== "the-syndic") return addLog(prev, p.name + " is already in the syndicate.");
   const recruit = p.roleId !== "the-syndic" && !p.syndicateMember;
@@ -3012,7 +3044,7 @@ function answerSelfKnownQuestion(prev: GameState): GameState {
   const roleName = last.extra.indexOf(prefix) === 0 && last.extra.slice(-1) === "?" ? last.extra.slice(prefix.length, -1) : "";
   const actual = roleOf(target.roleId).name === roleName;
   const asker = playerById(prev.players, last.playerId);
-  if (!asker) return prev;
+  if (!asker || !asker.alive || dayKindOf(prev, asker) !== "question") return prev;
   const skr = infoLies(prev, asker, "Self Known question");
   const yes = flipYesNo(actual, skr.lie);
   return addResult(addLog(skr.state, "GM answered The Self Known: " + (yes ? "Yes" : "No") + "."), asker.id, last.extra + " — " + (yes ? "Yes" : "No") + ".");
