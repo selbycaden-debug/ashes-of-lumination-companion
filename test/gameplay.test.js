@@ -43,6 +43,32 @@ test("the Red Scar day kill lands before a Sunmark shot on the same player", () 
   assert.doesNotMatch(log, /Tor has died \(a Sunmark shot\)/);
 });
 
+test("the Self Known still gets the day's answer if the Red Scar kills the asker", () => {
+  let state = openDay([
+    { name: "Known", roleId: "the-self-known" },
+    { name: "Scar", roleId: "the-red-scar" },
+    { name: "Tor", roleId: "the-ashen-tyrant" },
+    { name: "Ann", roleId: "voice-of-the-accord" },
+    { name: "Ben", roleId: "the-lumen-guard" },
+  ]);
+  state = reduce(state, {
+    type: "submit",
+    playerId: idOf(state, "Known"),
+    ability: "question",
+    targetId: idOf(state, "Tor"),
+    roleId: "the-ashen-tyrant",
+  });
+  state = reduce(state, { type: "submit", playerId: idOf(state, "Scar"), ability: "dayKill", targetId: idOf(state, "Known") });
+  state = reduce(state, { type: "resolve" });
+  assert.equal(state.players.find((player) => player.name === "Known").alive, false);
+  const answer = (state.results || []).find((row) => row.playerId === idOf(state, "Known") && /Is Tor The Ashen Tyrant\? — Yes\./.test(row.text));
+  assert.ok(answer, JSON.stringify(state.results));
+  const log = state.log.map((line) => line.text);
+  const answerAt = log.findIndex((line) => line.includes("GM answered The Self Known"));
+  const killAt = log.findIndex((line) => line.includes("Known has died"));
+  assert.ok(answerAt >= 0 && killAt >= 0 && answerAt > killAt, log.join("\n"));
+});
+
 test("voting stays closed until nominations are locked, and the public vote record survives the next Ash Fall", () => {
   let state = openDay([
     { name: "Ann", roleId: "voice-of-the-accord" },
@@ -145,12 +171,16 @@ test("summon chat is visible to the Necroreclaimer, the summoned players, and th
     assert.equal((await gm({ type: "resolve" })).data.state.phase, "lumination");
     const day = (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${created.gmToken}` } }).then((res) => res.json()));
     const nec = seats.find((seat) => seat.name === "Nec");
+    const early = await act(nec.token, { type: "chat", channel: "summon", text: "Too early" });
+    assert.equal(early.status, 400);
     assert.equal((await act(nec.token, {
       type: "submit",
       ability: "summon",
       targetId: day.players.find((p) => p.name === "Ann").id,
       targetId2: day.players.find((p) => p.name === "Ben").id,
     })).status, 200);
+    const queued = await act(nec.token, { type: "chat", channel: "summon", text: "Still too early" });
+    assert.equal(queued.status, 400);
     assert.equal((await gm({ type: "resolve" })).data.state.phase, "dawnAccord");
     const sent = await act(nec.token, { type: "chat", channel: "summon", text: "Is Tor Ashen?" });
     assert.equal(sent.status, 200, sent.data.error || "");
@@ -159,6 +189,7 @@ test("summon chat is visible to the Necroreclaimer, the summoned players, and th
     const gmState = await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${created.gmToken}` } }).then((res) => res.json());
     assert.equal(ann.summonChat, true);
     assert.equal((ann.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?"), true);
+    assert.equal((ann.chats || []).some((row) => /Too early|Still too early/.test(row.text)), false);
     assert.equal((cara.chats || []).some((row) => row.channel === "summon"), false);
     assert.equal((gmState.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?"), true);
   } finally {

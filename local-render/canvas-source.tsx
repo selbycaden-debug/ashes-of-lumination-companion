@@ -2339,13 +2339,9 @@ function resolveLumination(state: GameState): GameState {
   let next = state;
   const acts = state.actions.filter((a: ActionSub) => a.round === state.round && a.phase === "lumination");
   const ordered = acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") >= 0).concat(acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") < 0));
-  next = addLog(next, "Day resolution: the Red Scar's secret day kill resolves first, then the Self Known question, then the other day actions.");
-  let scarPassed = false;
+  next = addLog(next, "Day resolution: the Self Known question is answered first, from the state before any kill. Then the Red Scar's secret day kill resolves, then the other day actions.");
+  next = answerSelfKnownQuestion(next);
   for (const a of ordered) {
-    if (!scarPassed && a.label.indexOf("Red Scar") < 0) {
-      next = answerSelfKnownQuestion(next);
-      scarPassed = true;
-    }
     const actor = playerById(next.players, a.playerId);
     if (!actor || !actor.alive) continue;
     const day = dayKindOf(next, actor);
@@ -2402,7 +2398,6 @@ function resolveLumination(state: GameState): GameState {
       next = grantChargesIfMilestone(next, prev);
     }
   }
-  if (!scarPassed) next = answerSelfKnownQuestion(next);
   const dawnNotices = next.pendingLastVision ? next.publicNotices.concat([next.pendingLastVision]) : next.publicNotices
   if (next.pendingLastVision) {
     next = addLog(next, "Public: " + next.pendingLastVision);

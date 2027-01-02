@@ -19,9 +19,10 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 const JOIN_FAIL = "That room could not be joined.";
 const WS_MAX_PAYLOAD = 16 * 1024;
 const NAME_OK = /^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,23}$/u;
-const APP_ORIGINS = new Set([
+const DEFAULT_APP_ORIGINS = [
   "https://ashes-of-lumination.apps.grok.bot",
-]);
+  "https://ashes-of-lumination.onrender.com",
+];
 
 function dict(value) {
   const out = Object.create(null);
@@ -112,21 +113,25 @@ function idleLimitMs() {
   return Number.isFinite(raw) && raw > 0 ? raw : 6 * 60 * 60 * 1000;
 }
 
-function originAllowed(req) {
+function configuredOrigins() {
+  const raw = String(process.env.ALLOWED_ORIGINS || "").trim();
+  if (!raw) return DEFAULT_APP_ORIGINS;
+  return raw.split(",").map((item) => item.trim()).filter(Boolean);
+}
+
+function originAllowed(req, production) {
   const origin = String(req.headers.origin || "").trim();
-  if (!origin) return true;
+  if (!origin) return !production;
   let parsed;
   try {
     parsed = new URL(origin);
   } catch {
     return false;
   }
-  if (APP_ORIGINS.has(parsed.origin)) return true;
+  if (configuredOrigins().includes(parsed.origin)) return true;
+  if (production) return false;
   const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1") return true;
-  if (host.endsWith(".onrender.com")) return true;
-  const reqHost = String(req.headers.host || "").split(":")[0].toLowerCase();
-  return Boolean(reqHost && host === reqHost);
+  return (host === "localhost" || host === "127.0.0.1") && (parsed.protocol === "http:" || parsed.protocol === "https:");
 }
 
 function touch(game) {
@@ -163,6 +168,7 @@ function readBody(req) {
 }
 
 export async function start(port = 0, options = {}) {
+  const production = typeof options.production === "boolean" ? options.production : process.env.NODE_ENV === "production";
   const db = await load();
   db.games = dict(db.games);
   const sockets = new Map();
@@ -289,6 +295,7 @@ export async function start(port = 0, options = {}) {
         if (from === "gm") throw new Error("The GM can watch the summon chat.");
         const summoned = game.engine.summonedIds || [];
         const necro = who && (who.roleId === "the-necroreclaimer" || who.tempRoleId === "the-necroreclaimer");
+        if (!summoned.length) throw new Error("The summon chat is closed.");
         if (!who || (!necro && !summoned.includes(who.id))) throw new Error("The summon chat is closed.");
         if (game.engine.phase !== "lumination" && game.engine.phase !== "dawnAccord") throw new Error("The summon chat is closed.");
         game.chats.push({ id: game.seq++, channel: "summon", from, playerId: who.id, name, seatName, text });
@@ -463,6 +470,7 @@ export async function start(port = 0, options = {}) {
     const cutoff = Date.now() - idleMs;
     let changed = false;
     for (const [code, game] of Object.entries(db.games)) {
+      if ((sockets.get(code) || []).size > 0) continue;
       if ((game.lastActive || 0) > cutoff) continue;
       for (const client of sockets.get(code) || []) {
         try { client.ws.close(4001, "table expired"); } catch {}
@@ -481,7 +489,7 @@ export async function start(port = 0, options = {}) {
     maxPayload: WS_MAX_PAYLOAD,
     perMessageDeflate: false,
     verifyClient: (info, done) => {
-      if (!originAllowed(info.req)) {
+      if (!originAllowed(info.req, production)) {
         done(false, 403, "Forbidden");
         return;
       }
@@ -503,7 +511,11 @@ export async function start(port = 0, options = {}) {
       if (!client) ws.close(4001, "auth timeout");
     }, 5000);
     ws.on("message", (raw) => {
-      if (client) return;
+      if (client) {
+        const game = Object.hasOwn(db.games, gameCode) ? db.games[gameCode] : null;
+        if (game) touch(game);
+        return;
+      }
       if (!allow(`ws-auth:${clientKey(req)}`, 40, 60 * 1000)) {
         ws.close(4008, "rate limited");
         return;
@@ -526,6 +538,7 @@ export async function start(port = 0, options = {}) {
       gameCode = session.game.code;
       if (!sockets.has(gameCode)) sockets.set(gameCode, new Set());
       sockets.get(gameCode).add(client);
+      touch(session.game);
       broadcast(session.game);
     });
     ws.on("close", () => {

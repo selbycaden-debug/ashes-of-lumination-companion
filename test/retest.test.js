@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import http from "node:http";
 import { WebSocket } from "ws";
 import { start } from "../server/index.js";
 import { reduce, viewFor } from "../server/table.mjs";
@@ -113,6 +114,33 @@ test("a dead seat can vote only under the final-vote rules", () => {
   assert.throws(() => reduce(state, { type: "vote", playerId: id("Ann"), choice: "SAVE" }), /cannot vote/);
 });
 
+function upgradeStatus(port, headers) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: "127.0.0.1",
+      port,
+      path: "/ws",
+      headers: {
+        Connection: "Upgrade",
+        Upgrade: "websocket",
+        "Sec-WebSocket-Version": "13",
+        "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        ...headers,
+      },
+    });
+    req.on("upgrade", (res, socket) => {
+      socket.destroy();
+      resolve(res.statusCode);
+    });
+    req.on("response", (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 test("WebSocket Origin allows the app, localhost, and Render hosts", async () => {
   const { port, close } = await start(0);
   try {
@@ -123,9 +151,38 @@ test("WebSocket Origin allows the app, localhost, and Render hosts", async () =>
     const render = await openSocket(port, { origin: "https://ashes-of-lumination.onrender.com" });
     render.close();
     await assert.rejects(() => openSocket(port, { origin: "https://evil.example" }), /403|Unexpected/);
+    await assert.rejects(() => openSocket(port, { origin: "https://attacker-owned.onrender.com" }), /403|Unexpected/);
+    assert.equal(await upgradeStatus(port, { Host: "evil.example", Origin: "https://evil.example" }), 403);
     assert.equal((await call(port, "/api/health")).status, 200);
   } finally {
     await close();
+  }
+});
+
+test("production WebSocket handshakes require an allowed Origin", async () => {
+  const { port, close } = await start(0, { production: true });
+  try {
+    assert.equal(await upgradeStatus(port, { Host: "127.0.0.1" }), 403);
+    assert.equal(await upgradeStatus(port, { Host: "evil.example", Origin: "https://evil.example" }), 403);
+    assert.equal(await upgradeStatus(port, { Origin: "https://ashes-of-lumination.apps.grok.bot" }), 101);
+    assert.equal(await upgradeStatus(port, { Origin: "https://ashes-of-lumination.onrender.com" }), 101);
+    assert.equal(await upgradeStatus(port, { Origin: `http://127.0.0.1:${port}` }), 403);
+  } finally {
+    await close();
+  }
+});
+
+test("ALLOWED_ORIGINS replaces the default WebSocket allowlist", async () => {
+  const previous = process.env.ALLOWED_ORIGINS;
+  process.env.ALLOWED_ORIGINS = "https://table.example";
+  const { port, close } = await start(0, { production: true });
+  try {
+    assert.equal(await upgradeStatus(port, { Origin: "https://table.example" }), 101);
+    assert.equal(await upgradeStatus(port, { Origin: "https://ashes-of-lumination.apps.grok.bot" }), 403);
+  } finally {
+    await close();
+    if (previous == null) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = previous;
   }
 });
 
@@ -143,6 +200,28 @@ test("idle rooms expire and names stay in a short safe character set", async () 
     const gone = await call(port, `/api/games/${created.data.code}/join`, { body: { name: "Ben" } });
     assert.equal(gone.status, 400);
     assert.equal(gone.data.error, "That room could not be joined.");
+    assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).status, 401);
+  } finally {
+    await close();
+  }
+});
+
+test("an open WebSocket keeps an idle room from expiring", async () => {
+  const { port, close } = await start(0, { idleMs: 80 });
+  try {
+    const created = await call(port, "/api/games", { body: { gmName: "Caden" } });
+    const ws = await openSocket(port);
+    const authed = new Promise((resolve, reject) => {
+      ws.once("message", () => resolve());
+      ws.once("error", reject);
+    });
+    ws.send(JSON.stringify({ type: "auth", token: created.data.gmToken }));
+    await authed;
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    ws.send(JSON.stringify({ type: "ping" }));
+    assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).status, 200);
+    ws.close();
+    await new Promise((resolve) => setTimeout(resolve, 220));
     assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).status, 401);
   } finally {
     await close();
