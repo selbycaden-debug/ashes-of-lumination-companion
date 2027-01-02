@@ -885,6 +885,12 @@ function PhaseBar({ state, act }) {
  {state.voteProgress && (
  <p className="vote-progress" data-testid="vote-progress">{state.voteProgress.voted} of {state.voteProgress.eligible} voted</p>
  )}
+ {state.pendingLivingVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-living-votes">Waiting on votes: {state.pendingLivingVotes.join(", ")}</p>
+ )}
+ {state.pendingDeadVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-dead-votes">Waiting on final votes: {state.pendingDeadVotes.join(", ")}</p>
+ )}
  {state.suggestedWinner && state.phase !== "ended" && (
  <p className="text-sm" data-testid="win-suggestion">{labelSide(state.suggestedWinner)} win condition met. The game stays open until you end it.</p>
  )}
@@ -1175,6 +1181,12 @@ function Voting({ state, act }) {
  <h2 className="serif text-2xl">Votes</h2>
  {(state.votes || []).length === 0 && <p className="text-sm">No votes yet.</p>}
  {(state.votes || []).map((row) => <p key={row.name} className="text-sm">{row.name} voted {row.choice}.</p>)}
+ {state.pendingLivingVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-living-votes-tab">Waiting on votes: {state.pendingLivingVotes.join(", ")}</p>
+ )}
+ {state.pendingDeadVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-dead-votes-tab">Waiting on final votes: {state.pendingDeadVotes.join(", ")}</p>
+ )}
  {(state.tallies || []).length > 0 && (
  <ul className="text-sm">
  {state.tallies.map((row) => <li key={row.id}>{row.name}: {row.votes}</li>)}

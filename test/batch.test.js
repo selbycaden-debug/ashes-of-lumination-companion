@@ -156,7 +156,7 @@ test("nominations and votes lock during the Dawn Accord, and manual mode does no
     assert.equal(state.ballot.length, 0);
     const blocked = await gm({ type: "resolve" });
     assert.equal(blocked.status, 400);
-    assert.match(blocked.data.error, /Choose an execution/);
+    assert.match(blocked.data.error, /Waiting on votes/);
     for (const player of players) {
       const view = await call(port, "/api/state", { token: player.token });
       const other = state.players.find((p) => p.alive && p.id !== view.data.you.id);
@@ -896,6 +896,8 @@ test("succession and the night of peace stay on the GM screen after the Tyrant d
   state = reduce(state, { type: "gm-kill", playerId: idOf(state, "Ava") });
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "vote", playerId: idOf(state, "Ava"), choice: "SAVE" });
+  for (const name of ["Ben", "Cara", "Dee", "Eli"]) state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: "skip" });
   state = reduce(state, { type: "resolve", execute: "NO_EXEC" });
   assert.equal(state.phase, "ashFall");
   assert.equal(state.round, 2);
@@ -915,6 +917,8 @@ test("succession and the night of peace stay on the GM screen after the Tyrant d
   }
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "vote", playerId: idOf(state, "Ava"), choice: "SAVE" });
+  for (const name of ["Ben", "Cara", "Dee", "Eli"]) state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: "skip" });
   state = reduce(state, { type: "resolve", execute: "NO_EXEC" });
   const heir = playerView(state, "Ben");
   const kill = heir.menu.find((item) => item.ability === "inheritedKill");

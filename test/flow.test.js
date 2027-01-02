@@ -143,6 +143,11 @@ async function submitMenus(port, token, view) {
       const choice = (item.targets || []).find((t) => t.id !== "skip" && t.id !== "SAVE")?.id || item.targets?.[0]?.id;
       if (!choice) continue;
       const res = await call(port, "/api/action", { token, body: { type: "vote", choice } });
+      if (res.status !== 200 && /Max votes reached/.test(res.data.error || "") && (item.targets || []).some((target) => target.id === "SAVE")) {
+        const saved = await call(port, "/api/action", { token, body: { type: "vote", choice: "SAVE" } });
+        assert.equal(saved.status, 200, saved.data.error || "");
+        continue;
+      }
       assert.equal(res.status, 200, res.data.error || "");
       continue;
     }

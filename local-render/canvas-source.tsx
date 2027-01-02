@@ -873,7 +873,7 @@ function deadVoteInfo(state: GameState): { living: number; deadCast: string[]; c
   const deadCast: string[] = [];
   for (const id of Object.keys(state.votes || {})) {
     const v = state.votes[id];
-    if (!v || v === "SAVE") continue;
+    if (!v || v === "SAVE" || v === "skip") continue;
     const p = playerById(state.players, id);
     if (!p) continue;
     if (votedAsLiving(state, p)) {
@@ -900,7 +900,7 @@ function consumeFinalVotes(state: GameState): GameState {
       if (p.alive || !p.finalVoteAvailable) return p;
       if (livingAtDawn.indexOf(p.id) >= 0) return p;
       const v = state.votes[p.id];
-      if (v && v !== "SAVE" && countedDead.indexOf(p.id) >= 0) return { ...p, finalVoteAvailable: false };
+      if (v && v !== "SAVE" && v !== "skip" && countedDead.indexOf(p.id) >= 0) return { ...p, finalVoteAvailable: false };
       return p;
     }),
   };
@@ -2498,7 +2498,7 @@ function voteWeight(state: GameState, p: Player): number {
   if (!votedAsLiving(state, p)) {
     if (!p.finalVoteAvailable) return 0;
     const v = state.votes[p.id];
-    if (!v || v === "SAVE") return 0;
+    if (!v || v === "SAVE" || v === "skip") return 0;
     // Caden (Nov 18): only the first 3 dead votes count (see deadVoteInfo). A dead Voice counts as 1.
     return deadVoteInfo(state).counted.indexOf(p.id) >= 0 ? 1 : 0;
   }
@@ -2870,10 +2870,10 @@ function castPlayerVote(prev: GameState, playerId: string, choice: string): Game
     }
   }
   // Caden (Nov 18): only the first 3 dead votes count per Accord; a later dead voter gets "Max votes reached".
-  if (p && choice !== "SAVE" && deadVoteBlocked(prev, p)) {
+  if (p && choice !== "SAVE" && choice !== "skip" && deadVoteBlocked(prev, p)) {
     return addLog(prev, "Max votes reached: " + p.name + " tried to cast a dead final vote after 3 dead votes were already cast this Accord. Not cast; they keep their final vote (Caden, Nov 18).");
   }
-  if (p && choice !== "SAVE" && isDeadVoter(prev, p) && prev.summonedIds.indexOf(p.id) >= 0 && dd(prev, "D53")) {
+  if (p && choice !== "SAVE" && choice !== "skip" && isDeadVoter(prev, p) && prev.summonedIds.indexOf(p.id) >= 0 && dd(prev, "D53")) {
     return addLog(prev, p.name + " was summoned by The Necroreclaimer this Accord and can't also cast a personal final vote. Not cast; they keep their final vote (" + ddTag("D53") + ").");
   }
   if (p && p.roleId === "the-necroreclaimer" && p.voteSilenced && prev.summonedIds.length === 2) {

@@ -22,6 +22,7 @@ import {
   applyDeath,
   checkWins,
   tallies,
+  deadVoteInfo,
   nominationWeight,
   winnerLabel,
   addLog,
@@ -273,7 +274,17 @@ export function reduce(state, action) {
       const existing = (state.votes || {})[action.playerId];
       if (existing && existing !== action.choice) throw new Error("Vote submitted.");
       if (existing) return state;
-      return castPlayerVote(state, action.playerId, action.choice);
+      if (!voter.alive && summonedPersonalVoteBlocked(state, voter) && action.choice !== "SAVE" && action.choice !== "skip") {
+        throw new Error("You were summoned this Accord, so your personal final vote stays unspent.");
+      }
+      if (!voter.alive && action.choice !== "SAVE" && action.choice !== "skip" && deadVoteBlockedNow(state, voter)) {
+        throw new Error("Max votes reached. Three dead votes have already been cast this Accord. You keep your final vote.");
+      }
+      const next = castPlayerVote(state, action.playerId, action.choice);
+      if (!voter.alive && action.choice !== "SAVE" && action.choice !== "skip" && (next.votes || {})[action.playerId] !== action.choice) {
+        throw new Error("Max votes reached. Three dead votes have already been cast this Accord. You keep your final vote.");
+      }
+      return next;
     }
     case "invite-response":
       return answerInvite(state, action);
@@ -353,14 +364,68 @@ function answerInvite(state, action) {
   return { ...next, inviteAnswered: { ...(state.inviteAnswered || {}), [player.id]: state.round } };
 }
 
+function votedAsLiving(state, player) {
+  if (player.alive) return true;
+  return (state.dawnLivingIds || []).includes(player.id);
+}
+
+function isDeadFinalVoter(state, player) {
+  return Boolean(player && !player.alive && player.finalVoteAvailable && !votedAsLiving(state, player));
+}
+
+function deadVotesCast(state) {
+  return deadVoteInfo(state).deadCast.length;
+}
+
+function deadVoteBlockedNow(state, player) {
+  if (!isDeadFinalVoter(state, player)) return false;
+  const current = (state.votes || {})[player.id];
+  if (current && current !== "SAVE") return false;
+  return deadVotesCast(state) >= 3;
+}
+
+function d53On(state) {
+  return state.designDefaults?.D53 !== false;
+}
+
+function summonedPersonalVoteBlocked(state, player) {
+  return Boolean(d53On(state) && (state.summonedIds || []).includes(player.id));
+}
+
+function pendingDeadVoters(state) {
+  if (state.phase !== "dawnAccord") return [];
+  return state.players.filter((player) => (
+    isDeadFinalVoter(state, player) &&
+    !summonedPersonalVoteBlocked(state, player) &&
+    !(state.votes || {})[player.id]
+  ));
+}
+
+function pendingLivingVoters(state) {
+  if (state.phase !== "dawnAccord") return [];
+  return state.players.filter((player) => player.alive && !(state.votes || {})[player.id]);
+}
+
+function pendingTallyVoters(state) {
+  return pendingLivingVoters(state).concat(pendingDeadVoters(state));
+}
+
+function stampDawnLiving(state) {
+  if (state.phase !== "dawnAccord") return state;
+  return { ...state, dawnLivingIds: state.players.filter((player) => player.alive).map((player) => player.id) };
+}
+
 function assertLegalVote(state, player, choice) {
   const ballot = new Set((state.nominees || []).filter(Boolean));
   if (player.alive) {
     if (choice !== "skip" && !ballot.has(choice)) throw new Error("That vote is not on the ballot.");
     return;
   }
-  if (!player.finalVoteAvailable) throw new Error("You cannot vote.");
-  if (choice !== "SAVE" && !ballot.has(choice)) throw new Error("That vote is not on the ballot.");
+  if (!isDeadFinalVoter(state, player)) throw new Error("You cannot vote.");
+  if (summonedPersonalVoteBlocked(state, player) && choice !== "SAVE" && choice !== "skip") {
+    throw new Error("You were summoned this Accord, so your personal final vote stays unspent.");
+  }
+  if (choice !== "SAVE" && choice !== "skip" && !ballot.has(choice)) throw new Error("That vote is not on the ballot.");
 }
 
 function assertLegalSubmit(state, player, action) {
@@ -538,9 +603,13 @@ function advance(state, action = {}) {
   if (state.phase === "lumination") {
     let next = resolveLumination(answerSelfKnownQuestion(state));
     if (!Object.keys(next.nominations || {}).length) next = { ...next, nominees: [] };
-    return finishPhase(state, next);
+    return stampDawnLiving(finishPhase(state, next));
   }
   if (state.phase === "dawnAccord") {
+    const pending = pendingTallyVoters(state);
+    if (pending.length) {
+      throw new Error("Waiting on votes: " + pending.map((player) => player.name).join(", ") + ".");
+    }
     let next = computeDawnBallot(state);
     if (state.automate === true) {
       const board = tallies(next);
@@ -572,8 +641,33 @@ function menuFor(state, player) {
         targets: state.players.filter((p) => p.alive && p.id !== player.id).map((p) => ({ id: p.id, name: p.name })),
       });
     }
-    const invited = pendingSyndicInvite(state, player);
-    if (invited) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
+    if (state.phase === "dawnAccord" && isDeadFinalVoter(state, player)) {
+      if (summonedPersonalVoteBlocked(state, player)) {
+        items.push({ id: "vote", kind: "note", text: "Summoned this Accord. Your personal final vote stays unspent." });
+      } else {
+        const options = (state.nominees || []).filter(Boolean).map((id) => ({
+          id,
+          name: id === NO_EXEC ? "No execution" : state.players.find((p) => p.id === id)?.name || id,
+        }));
+        options.push({ id: "skip", name: "Skip" });
+        options.push({ id: "SAVE", name: "Save my final vote" });
+        const cast = (state.votes || {})[player.id];
+        if (cast) {
+          items.push({ id: "vote", kind: "note", text: cast === "SAVE" ? "Final vote saved" : cast === "skip" ? "Skipped" : "Vote submitted" });
+        } else if (deadVoteBlockedNow(state, player)) {
+          items.push({ id: "vote-max", kind: "note", text: "Max votes reached. You keep your final vote." });
+          items.push({
+            id: "vote",
+            kind: "vote",
+            label: "Skip or save your final vote",
+            targets: [{ id: "skip", name: "Skip" }, { id: "SAVE", name: "Save my final vote" }],
+          });
+        } else {
+          items.push({ id: "vote", kind: "vote", label: "Cast your final vote", targets: options });
+        }
+      }
+    }
+    if (pendingSyndicInvite(state, player)) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
     return items;
   }
   const items = [];
@@ -781,6 +875,8 @@ export function viewFor(state, viewer, extras) {
       intentLog: logBook(state).current,
       logArchive: logBook(state).archive,
       votes: voteRows(state),
+      pendingDeadVotes: pendingDeadVoters(state).map((player) => player.name),
+      pendingLivingVotes: pendingLivingVoters(state).map((player) => player.name),
       defaults: DESIGN_DEFAULTS,
       cutoff: cut,
       block: state.pendingParadoxFlip ? { type: "coin", name: state.players.find((p) => p.roleId === "the-luminary-paradox")?.name || "The Luminary Paradox" } : null,
