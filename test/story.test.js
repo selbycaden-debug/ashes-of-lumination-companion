@@ -37,9 +37,9 @@ test("story arcs load from the story folder and placeholders fill without droppi
   ]);
   assert.equal(sorted[0].id, "portal-arc");
   const body = nightBody();
-  assert.match(body, /\[MISSING WORDS, see Q1\]/);
+  assert.match(body, /lay in bed, the air thick with the scent of rain/);
   const she = fillText(body, { name: "Mira", pronoun: "she" });
-  assert.match(she, /Mira lay in \[MISSING WORDS, see Q1\] the air/);
+  assert.match(she, /Mira lay in bed, the air/);
   assert.match(she, /She stirred, reaching for her lantern/);
   assert.match(she, /Her breath caught/);
   assert.match(she, /a cold, silver mark on her wrist/);
@@ -75,12 +75,16 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     const avaRow = gmState.data.story.cast.find((person) => person.name === "Ava");
     assert.equal(avaRow.pronoun, "they");
     assert.ok(gmState.data.story.beats.some((beat) => beat.id === "night-1"));
+    const livingDawn = await gm({ type: "story-preview", beatId: "night-1", playerId: avaRow.id });
+    assert.equal(livingDawn.status, 400);
+    assert.match(livingDawn.data.error, /fallen player/);
+    assert.equal((await gm({ type: "gm-kill", playerId: avaRow.id })).status, 200);
     const preview = await gm({ type: "story-preview", beatId: "night-1", playerId: avaRow.id });
     assert.equal(preview.status, 200, preview.data.error || "");
     const stillHidden = await call(port, "/api/state", { token: ava.token });
     assert.equal(stillHidden.data.storyLock, null);
     assert.equal(JSON.stringify(stillHidden.data).includes("MISSING WORDS"), false);
-    assert.match(preview.data.state.story.preview.paragraphs.join("\n"), /\[MISSING WORDS, see Q1\]/);
+    assert.match(preview.data.state.story.preview.paragraphs.join("\n"), /lay in bed, the air thick with the scent of rain/);
     const pronoun = await gm({ type: "story-pronoun", playerId: avaRow.id, pronoun: "she" });
     assert.equal(pronoun.status, 200, pronoun.data.error || "");
     const pushed = await gm({ type: "story-push", beatId: "night-1", playerId: avaRow.id });
@@ -90,11 +94,14 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     assert.equal(locked.data.storyLock.beatId, "night-1");
     assert.equal(locked.data.storyLock.kind, "dawn");
     assert.equal(locked.data.storyLock.fallen.name, "Ava");
-    assert.match(locked.data.storyLock.fallen.remnant, /-remnant\.webp$/);
+    assert.equal(locked.data.storyLock.fallen.roleId, undefined);
+    assert.equal(locked.data.storyLock.fallen.roleName, undefined);
+    assert.equal(locked.data.storyLock.fallen.team, undefined);
+    assert.equal(locked.data.storyLock.fallen.remnant, undefined);
     const text = locked.data.storyLock.paragraphs.join("\n");
     assert.match(text, /She stirred, reaching for her lantern/);
     assert.match(text, /Her breath caught/);
-    assert.match(text, /\[MISSING WORDS, see Q1\]/);
+    assert.match(text, /lay in bed, the air thick with the scent of rain/);
     assert.equal(text.includes("quiet hope"), false);
     const socket = await new Promise((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
@@ -116,8 +123,6 @@ test("the GM can preview, push, and release a story beat, and players stay locke
     assert.equal(free.data.storyLock, null);
     const chat = await call(port, "/api/action", { token: ava.token, body: { type: "chat", channel: "gm", text: "The table is open." } });
     assert.equal(chat.status, 200, chat.data.error || "");
-    const killed = await gm({ type: "gm-kill", playerId: avaRow.id });
-    assert.equal(killed.status, 200, killed.data.error || "");
     const dawn = await gm({ type: "story-push", beatId: "night-2" });
     assert.equal(dawn.status, 200, dawn.data.error || "");
     assert.equal(dawn.data.state.story.preview.fallen.name, "Ava");

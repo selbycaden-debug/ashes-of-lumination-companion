@@ -63,7 +63,7 @@ test("composition config is the Caden chart and the deal defaults stay inside it
   assert.equal(applyDeal(blankState(), eighteen).dealtCounts.ashen, 4);
 
   const book = rulebookFor(16, null);
-  assert.equal(book.headline, "The main goal is always to kill the Ashen Tyrant.");
+  assert.equal(book.headline, "The main goal is always to kill The Ashen Tyrant.");
   assert.equal(book.band.ashen, "4");
   assert.equal(book.band.unaligned, "1\u20132");
   assert.equal(book.band.lumen, "10\u201311");
@@ -86,7 +86,7 @@ test("a refused Red Scar still reaches the day-kill action, and the Mind list ca
     { name: "Ben", roleId: "the-lumen-guard" },
     { name: "Cam", roleId: "the-ashen-mind" },
   ]);
-  state = resolveAshFall(startRound(state, true));
+  state = resolveAshFall({ ...startRound({ ...state, holdWin: true }, true), holdWin: true });
   const red = state.players.find((p) => p.name === "Red");
   const ben = state.players.find((p) => p.name === "Ben");
   const refused = reduce(state, { type: "submit", playerId: red.id, kind: "scar", targetId: ben.id });
@@ -143,6 +143,11 @@ async function submitMenus(port, token, view) {
       const choice = (item.targets || []).find((t) => t.id !== "skip" && t.id !== "SAVE")?.id || item.targets?.[0]?.id;
       if (!choice) continue;
       const res = await call(port, "/api/action", { token, body: { type: "vote", choice } });
+      if (res.status !== 200 && /Max votes reached/.test(res.data.error || "") && (item.targets || []).some((target) => target.id === "SAVE")) {
+        const saved = await call(port, "/api/action", { token, body: { type: "vote", choice: "SAVE" } });
+        assert.equal(saved.status, 200, saved.data.error || "");
+        continue;
+      }
       assert.equal(res.status, 200, res.data.error || "");
       continue;
     }
@@ -217,7 +222,7 @@ async function playTable(port, count) {
   }
   const overflow = await call(port, `/api/games/${code}/join`, { body: { name: "P" + String(count).padStart(2, "0") } });
   assert.equal(overflow.status, 400, overflow.data.error || "");
-  assert.match(overflow.data.error, /already seated/);
+  assert.equal(overflow.data.error, "That room could not be joined.");
   if (count === 20) {
     const extra = await call(port, `/api/games/${code}/join`, { body: { name: "Extra" } });
     assert.equal(extra.status, 400);
@@ -233,7 +238,7 @@ async function playTable(port, count) {
   }
 
   const lobby = await call(port, "/api/state", { token: players[0].token });
-  assert.equal(lobby.data.rulebook.headline, "The main goal is always to kill the Ashen Tyrant.");
+  assert.equal(lobby.data.rulebook.headline, "The main goal is always to kill The Ashen Tyrant.");
   assert.equal(lobby.data.rulebook.playerCount, count);
   assert.equal(lobby.data.rulebook.dealt, null);
   assert.equal(JSON.stringify(lobby.data.seats).includes("roleId"), false);
@@ -285,11 +290,18 @@ async function playTable(port, count) {
       state = flipped.data.state;
       continue;
     }
-    if (state.phase === "dawnAccord") {
+    if (state.phase === "dawnAccord" && state.lastShotWindow) {
+      for (const player of players) {
+        const view = await call(port, "/api/state", { token: player.token });
+        await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.ability === "lastShot") });
+      }
+    } else if (state.phase === "dawnAccord") {
       for (const player of players) {
         const view = await call(port, "/api/state", { token: player.token });
         await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.id === "nomination") });
       }
+      const closedNoms = await gm({ type: "close-nominations" });
+      assert.equal(closedNoms.status, 200, closedNoms.data.error || "");
       for (const player of players) {
         const view = await call(port, "/api/state", { token: player.token });
         await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.id === "vote") });
@@ -304,7 +316,7 @@ async function playTable(port, count) {
       }
     }
     const before = state.phase;
-    const advanced = await gm({ type: "resolve" });
+    const advanced = await gm(state.phase === "dawnAccord" ? { type: "resolve", confirmClose: true, skipLastShot: true } : { type: "resolve" });
     assert.equal(advanced.status, 200, advanced.data.error || before);
     state = advanced.data.state;
     if (state.suggestedWinner && !state.winner) {
@@ -315,7 +327,7 @@ async function playTable(port, count) {
     }
     if (state.players.some((p) => !p.alive)) sawDeath = true;
     if (state.phase === "ashFall") rounds += 1;
-    if (state.phase === before && !state.winner && !state.block) {
+    if (state.phase === before && !state.winner && !state.block && !state.lastShotWindow) {
       assert.fail("Stuck in " + before + " at " + count + " players");
     }
   }
@@ -378,7 +390,7 @@ test("live tables from 5 through 20 play every phase without getting stuck", { t
     }
     const extra = await call(port, `/api/games/${full.data.code}/join`, { body: { name: "S21" } });
     assert.equal(extra.status, 400);
-    assert.match(extra.data.error, /full/);
+    assert.equal(extra.data.error, "That room could not be joined.");
   } finally {
     await close();
   }
