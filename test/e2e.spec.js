@@ -150,7 +150,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   }
   await gm.getByRole("button", { name: "Vote", exact: true }).click();
   await expect(gm.getByTestId("voting-tab")).toContainText("Nominations");
-  await gm.getByTestId("execution-choice").selectOption("NO_EXEC");
+  await expect(gm.getByTestId("execution-choice")).toHaveCount(0);
   await gm.getByTestId("advance").click();
 
   await players[0].getByRole("button", { name: "Chat", exact: true }).click();

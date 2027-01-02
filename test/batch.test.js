@@ -170,12 +170,12 @@ test("nominations and votes lock during the Dawn Accord, and manual mode does no
     assert.ok(state.ballot.length > 0);
     assert.equal(state.intentLog.some((line) => /nominat/i.test(line)), false);
     for (const player of players) {
-      const voted = await call(port, "/api/action", { token: player.token, body: { type: "vote", choice: state.ballot[0].id } });
+      const voted = await call(port, "/api/action", { token: player.token, body: { type: "vote", choice: "skip" } });
       assert.equal(voted.status, 200, voted.data.error || "");
       const again = await call(port, "/api/action", { token: player.token, body: { type: "vote", choice: "NO_EXEC" } });
-      if (state.ballot[0].id !== "NO_EXEC") assert.equal(again.status, 400);
+      assert.equal(again.status, 400);
     }
-    const closed = await gm({ type: "resolve", execute: "NO_EXEC" });
+    const closed = await gm({ type: "resolve", execute: state.ballot[0].id });
     assert.equal(closed.status, 200, closed.data.error || "");
     assert.ok(closed.data.state.players.every((p) => p.alive));
     assert.ok(closed.data.state.phase === "ashFall" || closed.data.state.phase === "ended");

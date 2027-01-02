@@ -659,7 +659,7 @@ function Setup({ state, act }) {
  )}
  <label className="flex items-start gap-3 text-sm">
  <input data-testid="toggle-automate" type="checkbox" className="mt-1 h-5 w-5" checked={!!state.settings?.automate} onChange={(e) => act({ type: "settings", automate: e.target.checked })} />
- <span>Automation. Off, you confirm the Dawn Accord execution yourself. On, resolving applies the vote leader.</span>
+ <span>Automation. The Dawn Accord always follows the counted tally. A tie means no execution.</span>
  </label>
  {count >= 7 ? (
  <Toggle label="Test rule: 75% succession cutoff (off by default; for playtesting, not a core rule)." checked={state.settings.testCutoff75} testid="toggle-cutoff" onChange={(testCutoff75) => act({ type: "settings", testCutoff75 })} />
@@ -865,14 +865,13 @@ function Recap({ recap, gm = false }) {
 }
 
 function PhaseBar({ state, act }) {
- const manualDawn = state.phase === "dawnAccord" && !state.settings?.automate;
  const label = state.phase === "setup" ? "Begin Ash Fall" : state.phase === "ashFall" ? (state.nightOfPeace ? "Resolve the night of peace" : "Resolve night") : state.phase === "lumination" ? "Resolve Lumination" : state.phase === "dawnAccord" ? "Resolve the Dawn Accord" : "Game over";
  const needSoul = state.phase === "setup" && state.soulboundRequired && !state.soulboundPlaced;
  return (
  <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
  <div>
  <p className="text-xs uppercase tracking-[0.18em]">{state.nightOfPeace ? "Night of peace" : labelPhase(state)}</p>
- <p className="text-sm">{state.winReason || (needSoul ? "Place a Soulbound pair, then begin Ash Fall." : manualDawn ? "Choose the execution on the Voting tab. Nothing is applied until you resolve." : "Every action is waiting on you.")}</p>
+ <p className="text-sm">{state.winReason || (needSoul ? "Place a Soulbound pair, then begin Ash Fall." : state.phase === "dawnAccord" ? "The counted tally decides the execution. A tie means no execution." : "Every action is waiting on you.")}</p>
  {state.tallies?.length > 0 && (
  <ul className="mt-2 text-sm" data-testid="tallies">
  {state.tallies.map((row) => <li key={row.id}>{row.name}: {row.votes}</li>)}
@@ -895,7 +894,7 @@ function PhaseBar({ state, act }) {
  <p className="text-sm" data-testid="win-suggestion">{labelSide(state.suggestedWinner)} win condition met. The game stays open until you end it.</p>
  )}
  {state.phase !== "ended" && <EndGame state={state} act={act} />}
- {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && !manualDawn && (
+ {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && (
  <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve" })}>
  {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : label}
  </button>
@@ -1164,7 +1163,6 @@ function NightRow({ action, players, act }) {
 }
 
 function Voting({ state, act }) {
- const [choice, setChoice] = useState("NO_EXEC");
  return (
  <section className="panel grid gap-3 p-4" data-testid="voting-tab">
  <h2 className="serif text-2xl">Nominations</h2>
@@ -1192,17 +1190,8 @@ function Voting({ state, act }) {
  {state.tallies.map((row) => <li key={row.id}>{row.name}: {row.votes}</li>)}
  </ul>
  )}
- {state.phase === "dawnAccord" && !state.settings?.automate && (
- <div className="grid gap-2">
- <label className="grid gap-1 text-sm">
- Execution
- <select data-testid="execution-choice" className="tap rounded-xl border px-3" value={choice} onChange={(e) => setChoice(e.target.value)}>
- <option value="NO_EXEC">No execution</option>
- {(state.ballot || []).filter((row) => row.id !== "NO_EXEC").map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
- </select>
- </label>
- <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve", execute: choice })}>Resolve the Dawn Accord</button>
- </div>
+ {state.phase === "dawnAccord" && (
+ <p className="text-sm">The counted tally decides the execution. A tie means no execution. The GM does not override the vote.</p>
  )}
  </section>
  );

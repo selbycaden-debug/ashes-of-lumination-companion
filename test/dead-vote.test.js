@@ -187,6 +187,33 @@ test("a dead Ashen player keeps the final vote and roles stay hidden", () => {
   assert.ok(menu.targets.some((target) => target.id === "skip"));
 });
 
+test("the counted tally decides execution, a tie means no execution, and a GM execute choice is ignored", () => {
+  let state = toDawn(FIVE);
+  for (const name of ["Ann", "Ben", "Cara", "Dee", "Eli"]) {
+    state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
+  }
+  for (const name of ["Ann", "Ben", "Cara"]) {
+    state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: idOf(state, "Dee") });
+  }
+  state = reduce(state, { type: "vote", playerId: idOf(state, "Dee"), choice: "skip" });
+  state = reduce(state, { type: "vote", playerId: idOf(state, "Eli"), choice: "skip" });
+  const executed = reduce(state, { type: "resolve", execute: "NO_EXEC" });
+  assert.equal(executed.players.find((player) => player.name === "Dee").alive, false);
+
+  let tied = toDawn(FIVE);
+  for (const name of ["Ann", "Ben", "Cara", "Dee", "Eli"]) {
+    tied = reduce(tied, { type: "submit", playerId: idOf(tied, name), kind: "nomination", targetId: idOf(tied, name === "Ann" ? "Ben" : "Ann") });
+  }
+  tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Ann"), choice: "skip" });
+  tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Ben"), choice: idOf(tied, "Ann") });
+  tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Cara"), choice: idOf(tied, "Ben") });
+  tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Dee"), choice: "skip" });
+  tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Eli"), choice: "skip" });
+  const closed = reduce(tied, { type: "resolve", execute: idOf(tied, "Ann") });
+  assert.equal(closed.players.find((player) => player.name === "Ann").alive, true);
+  assert.equal(closed.players.find((player) => player.name === "Ben").alive, true);
+});
+
 test("the phone and GM enforce the dead-vote rules over HTTP", async () => {
   const { port, close } = await start(0);
   try {

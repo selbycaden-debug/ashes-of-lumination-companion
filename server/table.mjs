@@ -611,18 +611,11 @@ function advance(state, action = {}) {
       throw new Error("Waiting on votes: " + pending.map((player) => player.name).join(", ") + ".");
     }
     let next = computeDawnBallot(state);
-    if (state.automate === true) {
-      const board = tallies(next);
-      const max = board.length ? Math.max(...board.map((row) => row.votes)) : 0;
-      const top = board.filter((row) => row.votes === max);
-      if (max > 0 && top.length === 1 && top[0].id !== NO_EXEC) next = executeNominee(next, top[0].id);
-      else if (board.length) next = executeNominee(next, NO_EXEC);
-    } else {
-      const choice = action.execute;
-      if (!choice) throw new Error("Choose an execution, or no execution.");
-      const id = choice === "NO_EXEC" || choice === "No execution" ? NO_EXEC : choice;
-      next = executeNominee(next, id);
-    }
+    const board = tallies(next);
+    const max = board.length ? Math.max(...board.map((row) => row.votes)) : 0;
+    const top = board.filter((row) => row.votes === max);
+    if (max > 0 && top.length === 1 && top[0].id !== NO_EXEC) next = executeNominee(next, top[0].id);
+    else next = executeNominee(next, NO_EXEC);
     return finishPhase(state, closeDawnAccord(next));
   }
   throw new Error("There is nothing to resolve.");
