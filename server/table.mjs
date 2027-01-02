@@ -270,6 +270,7 @@ export function reduce(state, action) {
       return submit(state, action);
     case "vote": {
       if (state.phase !== "dawnAccord") throw new Error("Voting is closed.");
+      if (!state.ballotLocked) throw new Error("Voting opens after nominations close.");
       const voter = state.players.find((p) => p.id === action.playerId);
       if (!voter) throw new Error("Unknown player.");
       assertLegalVote(state, voter, action.choice);
@@ -304,6 +305,12 @@ export function reduce(state, action) {
         players: state.players.map((p) => (p.id === action.playerId ? { ...p, gmNotes: text } : p)),
       };
     }
+    case "close-nominations": {
+      if (state.phase !== "dawnAccord") throw new Error("Nominations are not open.");
+      if (state.ballotLocked) throw new Error("Nominations are already closed.");
+      const locked = computeDawnBallot(state);
+      return addLog({ ...locked, ballotLocked: true }, "GM closed nominations. The ballot is locked.");
+    }
     case "resolve":
       return advance(state, action);
     case "coin": {
@@ -337,14 +344,13 @@ function submittedAbility(action) {
 function holdsInvite(state, player) {
   return legalDayMoves(state, player).some((move) => move.action === "invite") || (
     player.alive &&
-    state.phase === "lumination" &&
     (player.roleId === "the-syndic" || player.tempRoleId === "the-syndic" || (player.roleId === "the-echo-thief" && state.echoCopyRoleId === "the-syndic"))
   );
 }
 
 function pendingSyndicInvite(state, player) {
   if (!player?.alive || player.syndicateMember) return false;
-  if (state.phase !== "lumination") return false;
+  if (state.phase !== "lumination" && state.phase !== "dawnAccord") return false;
   if ((state.inviteAnswered || {})[player.id] === state.round) return false;
   const invited = (state.results || []).some(
     (row) => row.playerId === player.id && Number(row.round) === Number(state.round) && String(row.text || "").startsWith("The Syndic has invited you"),
@@ -395,7 +401,7 @@ function summonedPersonalVoteBlocked(state, player) {
 }
 
 function pendingDeadVoters(state) {
-  if (state.phase !== "dawnAccord") return [];
+  if (state.phase !== "dawnAccord" || !state.ballotLocked || state.lastShotWindow) return [];
   return state.players.filter((player) => (
     isDeadFinalVoter(state, player) &&
     !summonedPersonalVoteBlocked(state, player) &&
@@ -404,7 +410,7 @@ function pendingDeadVoters(state) {
 }
 
 function pendingLivingVoters(state) {
-  if (state.phase !== "dawnAccord") return [];
+  if (state.phase !== "dawnAccord" || !state.ballotLocked || state.lastShotWindow) return [];
   return state.players.filter((player) => player.alive && !(state.votes || {})[player.id]);
 }
 
@@ -433,6 +439,7 @@ function assertLegalVote(state, player, choice) {
 function assertLegalSubmit(state, player, action) {
   if (action.kind === "nomination") {
     if (state.phase !== "dawnAccord") throw new Error("You cannot nominate now.");
+    if (state.ballotLocked) throw new Error("Nominations are closed.");
     if (!player.alive) throw new Error("You cannot nominate.");
     const target = personByTarget(state, action.targetId);
     if (!target?.alive) throw new Error("Choose a living player.");
@@ -538,8 +545,6 @@ function submit(state, action) {
   };
   if (script.action === "invites" && Array.isArray(action.ids)) {
     if (actionLocked(state, player, "invites")) throw new Error("Action submitted.");
-    let next = state;
-    for (const id of action.ids) next = applyScriptAction(next, { player: player.id, action: "invite", target: id });
     const sub = {
       id: `invite-${player.id}-${state.round}`,
       round: state.round,
@@ -551,8 +556,8 @@ function submit(state, action) {
       skip: action.ids.length === 0,
       extra: "",
     };
-    const actions = (next.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "lumination" && item.label === "Syndic invite"));
-    return { ...next, actions: actions.concat([sub]) };
+    const actions = (state.actions || []).filter((item) => !(item.playerId === player.id && item.round === state.round && item.phase === "lumination" && item.label === "Syndic invite"));
+    return addLog({ ...state, actions: actions.concat([sub]) }, player.name + " submitted a Syndic invite. Nothing is applied until the day is resolved.");
   }
   if (script.action === "scar") script.action = "dayKill";
   if (script.target && script.target2 && String(script.target) === String(script.target2)) {
@@ -603,21 +608,37 @@ function advance(state, action = {}) {
     return finishPhase(state, next);
   }
   if (state.phase === "lumination") {
-    let next = resolveLumination(answerSelfKnownQuestion(state));
+    let next = resolveLumination(state);
     if (!Object.keys(next.nominations || {}).length) next = { ...next, nominees: [] };
+    next = { ...next, ballotLocked: false, lastShotWindow: false };
     return stampDawnLiving(finishPhase(state, next));
   }
   if (state.phase === "dawnAccord") {
+    if (state.lastShotWindow) {
+      if (!action.skipLastShot && !lastShotTaken(state)) throw new Error("Wait for the Sunmark Shooter's last shot, or skip it.");
+      return finishPhase(state, closeDawnAccord({ ...state, lastShotWindow: false }));
+    }
+    if (!state.ballotLocked) throw new Error("Close nominations before voting.");
     const pending = pendingTallyVoters(state);
-    if (pending.length) {
+    if (pending.length && !action.confirmClose) {
       throw new Error("Waiting on votes: " + pending.map((player) => player.name).join(", ") + ".");
     }
-    let next = computeDawnBallot(state);
+    let next = state;
+    if (pending.length && action.confirmClose) {
+      const votes = { ...(state.votes || {}) };
+      for (const player of pending) votes[player.id] = player.alive ? "skip" : "SAVE";
+      next = { ...state, votes };
+      next = addLog(next, "GM closed voting early. Missing living votes count as skips, and missing dead votes are saved.");
+    }
+    next = computeDawnBallot(next);
     const board = tallies(next);
     const max = board.length ? Math.max(...board.map((row) => row.votes)) : 0;
     const top = board.filter((row) => row.votes === max);
     if (max > 0 && top.length === 1 && top[0].id !== NO_EXEC) next = executeNominee(next, top[0].id);
     else next = executeNominee(next, NO_EXEC);
+    if (needsLastShot(next)) {
+      return finishPhase(state, { ...next, lastShotWindow: true, phase: "dawnAccord" });
+    }
     return finishPhase(state, closeDawnAccord(next));
   }
   throw new Error("There is nothing to resolve.");
@@ -691,7 +712,7 @@ function menuFor(state, player) {
         id: key,
         ability: key,
         kind: two ? "targets2" : "target",
-        label: labelFor(key),
+        label: labelFor(key, player),
         allowSkip,
         targets,
         pairs: two ? group.filter((m) => m.target && m.target2).slice(0, 40).map((m) => ({ target: m.target, target2: m.target2 })) : undefined,
@@ -741,14 +762,23 @@ function menuFor(state, player) {
         id: key === "dayKill" ? "scar" : key,
         ability: key,
         kind: key === "summon" ? "targets2" : "target",
-        label: labelFor(key),
+        label: labelFor(key, player),
         allowSkip: group.some((m) => m.skip),
         targets: uniqueTargets(state, group, key === "summon"),
       }, actionLocked(state, player, key), "Action submitted"));
     }
   }
-  if (state.phase === "dawnAccord") {
-    if (player.alive) {
+  if (state.phase === "dawnAccord" && state.lastShotWindow && canLastShot(state, player)) {
+    items.push({
+      id: "last-shot",
+      ability: "lastShot",
+      kind: "target",
+      label: "Fire your last Sunmark shot",
+      targets: state.players.filter((p) => p.alive && p.id !== player.id).map((p) => ({ id: p.id, name: p.name })),
+    });
+  }
+  if (state.phase === "dawnAccord" && !state.lastShotWindow) {
+    if (player.alive && !state.ballotLocked) {
       items.push((state.nominations || {})[player.id]
         ? { id: "nomination", kind: "note", text: "Nomination submitted" }
         : {
@@ -758,17 +788,26 @@ function menuFor(state, player) {
           targets: state.players.filter((p) => p.alive).map((p) => ({ id: p.id, name: p.name })),
         });
     }
-    const options = (state.nominees || []).filter(Boolean).map((id) => ({
-      id,
-      name: id === NO_EXEC ? "No execution" : state.players.find((p) => p.id === id)?.name || id,
-    }));
-    if (player.alive) options.push({ id: "skip", name: "Skip" });
-    else if (player.finalVoteAvailable) options.push({ id: "SAVE", name: "Save my final vote" });
-    if (player.alive || player.finalVoteAvailable) {
-      const cast = (state.votes || {})[player.id];
-      items.push(cast
-        ? { id: "vote", kind: "note", text: "Vote submitted" }
-        : { id: "vote", kind: "vote", label: player.alive ? "Vote" : "Cast your final vote", targets: options });
+    if (state.ballotLocked) {
+      const options = (state.nominees || []).filter(Boolean).map((id) => ({
+        id,
+        name: id === NO_EXEC ? "No execution" : state.players.find((p) => p.id === id)?.name || id,
+      }));
+      if (player.alive) options.push({ id: "skip", name: "Skip" });
+      else if (player.finalVoteAvailable) {
+        options.push({ id: "skip", name: "Skip" });
+        options.push({ id: "SAVE", name: "Save my final vote" });
+      }
+      if (player.alive || player.finalVoteAvailable) {
+        const cast = (state.votes || {})[player.id];
+        if (!player.alive && deadVoteBlockedNow(state, player) && !cast) {
+          items.push({ id: "vote", kind: "note", text: "Max votes reached" });
+        } else {
+          items.push(cast
+            ? { id: "vote", kind: "note", text: "Vote submitted" }
+            : { id: "vote", kind: "vote", label: player.alive ? "Vote" : "Cast your final vote", targets: options });
+        }
+      }
     }
   }
   if (pendingSyndicInvite(state, player)) items.push({ id: "invite", kind: "invite", label: "Syndicate invite", from: "The Syndic" });
@@ -788,13 +827,22 @@ function uniqueTargets(state, group, dead = false) {
   }).filter(Boolean).concat(pool ? [] : []);
 }
 
-function labelFor(key) {
+function labelFor(key, player) {
+  if (key === "check") {
+    const role = player?.tempRoleId || player?.roleId || "";
+    if (role === "the-silent-hand") return "Silence a player's vote";
+    if (role === "the-watching-eye") return "Check for the Ash Touched player";
+    if (role === "the-foresight-elder") return "Check whether a player is Lumen or Ashen";
+    if (role === "the-integrity-warden") return "Check for Ash Touched or Mire Touched";
+    if (role === "the-failsafe") return "Cancel a player's ability";
+    if (role === "the-shadow-blade") return "Check for The Ashen Tyrant";
+    return "Night check";
+  }
   const labels = {
     kill: "Night kill, or skip",
     inheritedKill: "Night kill, or skip",
     poison: "Poison a non-Ashen, or skip",
     shield: "Shield a player",
-    check: "Night check",
     parallax: "Compare two players",
     swap: "Swap two other players",
     shot: "Declare a Sunmark shot",
@@ -906,6 +954,8 @@ export function viewFor(state, viewer, extras) {
       })),
       log: state.log.map((l) => ({ id: l.id, text: l.text, secret: true })),
       chats: extras.chats,
+      ballotLocked: Boolean(state.ballotLocked),
+      lastShotWindow: Boolean(state.lastShotWindow),
       tallies: state.phase === "dawnAccord" ? tallies(state) : [],
       reminders: buildReminders(state),
       suggestedWinner: state.suggestedWinner || null,
@@ -920,7 +970,7 @@ export function viewFor(state, viewer, extras) {
       you: { id: viewer.playerId, name: viewer.name || "Player", alive: true, roleId: null, inbox: [], notes: "" },
       menu: [],
       chats: chatsFor(extras.chats, null, viewer),
-      publicLog: playerPublicLog(state.publicNotices),
+      publicLog: playerPublicLog(state),
     };
   }
   const role = roleOf(self.roleId);
@@ -953,8 +1003,9 @@ export function viewFor(state, viewer, extras) {
     menu: menuFor(state, self),
     mindList: self.roleId === "the-ashen-mind" ? mindRoster(state) : undefined,
     reveal: mindReveal(base.reveal, self, state),
-    chats: chatsFor(extras.chats, self, viewer),
-    publicLog: playerPublicLog(state.publicNotices),
+    chats: chatsFor(extras.chats, self, { ...viewer, summonedIds: state.summonedIds || [] }),
+    publicLog: playerPublicLog(state),
+    summonChat: summonChatOpen(state, self),
   };
 }
 
@@ -970,6 +1021,10 @@ function mindReveal(reveal, self, state) {
 
 function chatsFor(chats, self, viewer) {
   return (chats || []).filter((c) => {
+    if (c.channel === "summon") {
+      if (!self) return false;
+      return self.roleId === "the-necroreclaimer" || self.tempRoleId === "the-necroreclaimer" || (viewer.summonedIds || []).includes(self.id);
+    }
     if (c.channel === "ashen") return false;
     if (c.channel !== "gm") return false;
     if (self && c.playerId === self.id) return true;
@@ -1020,7 +1075,16 @@ function refreshBallot(state) {
   const ranked = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
   let nominees = ranked.length <= 3 ? ranked.slice() : ranked.filter((id) => counts[id] >= counts[ranked[2]]);
   if (nominees.length < 3 && !nominees.includes(NO_EXEC)) nominees = nominees.concat([NO_EXEC]);
-  return { ...state, nominees };
+  const bits = [];
+  for (const player of state.players) {
+    const target = (state.nominations || {})[player.id];
+    if (!target) continue;
+    const person = state.players.find((p) => p.id === target);
+    if (person) bits.push(player.name + " → " + person.name);
+  }
+  const line = "Nominations: " + (bits.length ? bits.join("; ") : "none counted") + ".";
+  const notices = (state.publicNotices || []).filter((text) => !String(text).startsWith("Nominations:"));
+  return { ...state, nominees, publicNotices: notices.concat([line]) };
 }
 
 function personName(state, id) {
@@ -1424,7 +1488,7 @@ function changeRole(state, action) {
   });
   const ashen = players.filter((p) => p.team === "Ashen").length;
   const warnings = [];
-  if (!players.some((p) => p.roleId === "the-ashen-tyrant")) warnings.push("No Ashen Tyrant is in the game.");
+  if (!players.some((p) => p.roleId === "the-ashen-tyrant")) warnings.push("The Ashen Tyrant is not in the game.");
   if (players.length >= 16 && players.length <= 20 && ashen !== 4) {
     warnings.push("This table has " + ashen + " Ashen. At " + players.length + " players the chart is exactly 4 Ashen.");
   }
@@ -1580,16 +1644,23 @@ function ownActionNote(state, actor, action) {
   return `Your ${when} action is recorded: ` + (action.label || "your ability") + (names.length ? " on " + names.join(" and ") : "") + ".";
 }
 
-function playerPublicLog(notices) {
-  return (notices || []).filter((text) =>
+function playerPublicLog(state) {
+  const notices = [...(state.lastPublicRecord || []), ...(state.publicNotices || [])];
+  const seen = new Set();
+  return notices.filter((text) =>
     text.startsWith("Died tonight:") ||
     text.startsWith("Nobody died tonight.") ||
     text.startsWith("Nominations:") ||
     text.startsWith("Votes:") ||
     text.startsWith("A Sunmark") ||
     text.startsWith("The shot") ||
-    / has died\.$/.test(text)
-  ).map((text, i) => ({ id: "pub" + i, text }));
+    / has died\.$/.test(text) ||
+    / was executed\.$/.test(text)
+  ).filter((text) => {
+    if (seen.has(text)) return false;
+    seen.add(text);
+    return true;
+  }).map((text, i) => ({ id: "pub" + i, text }));
 }
 
 function nightChoice(state, player, kind) {
@@ -1623,12 +1694,25 @@ function abilityUse(state, player) {
 }
 
 function voteProgress(state) {
-  if (state.phase !== "dawnAccord") return null;
-  const eligible = state.players.filter((player) => player.alive || player.finalVoteAvailable);
-  const voted = eligible.filter((player) => {
-    return Boolean((state.votes || {})[player.id]);
-  });
+  if (state.phase !== "dawnAccord" || !state.ballotLocked || state.lastShotWindow) return null;
+  const eligible = state.players.filter((player) => player.alive);
+  const voted = eligible.filter((player) => Boolean((state.votes || {})[player.id]));
   return { voted: voted.length, eligible: eligible.length };
+}
+
+function needsLastShot(state) {
+  const shooter = state.players.find((p) => p.roleId === "sunmark-shooter" || p.tempRoleId === "sunmark-shooter");
+  return Boolean(state.hadExecution && shooter && canLastShot({ ...state, phase: "dawnAccord", hadExecution: true }, shooter));
+}
+
+function lastShotTaken(state) {
+  return (state.actions || []).some((action) => action.round === state.round && action.phase === "dawnAccord" && String(action.label || "").includes("last shot"));
+}
+
+function summonChatOpen(state, player) {
+  if (!player || !(state.summonedIds || []).length) return false;
+  if (state.phase !== "lumination" && state.phase !== "dawnAccord") return false;
+  return player.roleId === "the-necroreclaimer" || player.tempRoleId === "the-necroreclaimer" || (state.summonedIds || []).includes(player.id);
 }
 
 export function finishedRecord(engine, meta) {

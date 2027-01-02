@@ -55,6 +55,7 @@ test("a dead player sees Vote and Save, cannot nominate, and a save keeps the vo
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
     state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
   }
+  state = reduce(state, { type: "close-nominations" });
   const menu = playerView(state, "Ann").menu;
   assert.equal(menu.some((item) => item.id === "nomination"), false);
   const vote = menu.find((item) => item.id === "vote");
@@ -62,7 +63,7 @@ test("a dead player sees Vote and Save, cannot nominate, and a save keeps the vo
   assert.ok(vote.targets.some((target) => target.id === "SAVE"));
   assert.ok(vote.targets.some((target) => target.id === "skip"));
   assert.ok(vote.targets.some((target) => target.id !== "SAVE" && target.id !== "skip"));
-  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Ann"), kind: "nomination", targetId: idOf(state, "Ben") }), /cannot nominate/);
+  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Ann"), kind: "nomination", targetId: idOf(state, "Ben") }), /cannot nominate|Nominations are closed/);
   assert.deepEqual(gmView(state).pendingDeadVotes, ["Ann"]);
   assert.throws(() => reduce(state, { type: "resolve", execute: "NO_EXEC" }), /Waiting on votes:.*Ann/);
 
@@ -78,6 +79,7 @@ test("a dead player sees Vote and Save, cannot nominate, and a save keeps the vo
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
   assert.equal(state.phase, "dawnAccord");
+  state = reduce(state, { type: "close-nominations" });
   assert.ok(playerView(state, "Ann").menu.some((item) => item.id === "vote" && item.kind === "vote"));
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ann"), choice: "skip" });
   assert.equal(state.players.find((player) => player.name === "Ann").finalVoteAvailable, true);
@@ -101,6 +103,7 @@ test("only the first 3 dead votes count, a later vote is not spent, and a dead V
       state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
     }
   }
+  state = reduce(state, { type: "close-nominations" });
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ann"), choice: target === "NO_EXEC" ? "NO_EXEC" : target });
   assert.equal(voteWeight(state, state.players.find((player) => player.name === "Ann")), 1);
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ben"), choice: target === "NO_EXEC" ? "NO_EXEC" : target });
@@ -127,6 +130,7 @@ test("a counted dead vote is final and is spent after the Accord", () => {
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
     state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
   }
+  state = reduce(state, { type: "close-nominations" });
   const target = (state.nominees || []).find(Boolean);
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ann"), choice: target });
   assert.throws(() => reduce(state, { type: "vote", playerId: idOf(state, "Ann"), choice: "SAVE" }), /Vote submitted/);
@@ -161,6 +165,7 @@ test("Necroreclaimer summon votes do not use a dead-vote slot", () => {
   for (const name of ["Cara", "Dee", "Eli", "Fay", "Nec"]) {
     state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
   }
+  state = reduce(state, { type: "close-nominations" });
   const target = state.nominees.find((id) => id !== "NO_EXEC") || "NO_EXEC";
   state = reduce(state, { type: "vote", playerId: idOf(state, "Nec"), choice: target });
   assert.equal(voteWeight(state, state.players.find((player) => player.name === "Nec")), 3);
@@ -181,6 +186,7 @@ test("a dead Ashen player keeps the final vote and roles stay hidden", () => {
   const view = playerView(state, "Ben");
   assert.equal(view.reveal, null);
   assert.equal(JSON.stringify(view.seats).includes("roleId"), false);
+  state = reduce(state, { type: "close-nominations" });
   const menu = playerView(state, "Dee").menu.find((item) => item.id === "vote");
   assert.equal(menu.kind, "vote");
   assert.ok(menu.targets.some((target) => target.id === "SAVE"));
@@ -192,6 +198,7 @@ test("the counted tally decides execution, a tie means no execution, and a GM ex
   for (const name of ["Ann", "Ben", "Cara", "Dee", "Eli"]) {
     state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
   }
+  state = reduce(state, { type: "close-nominations" });
   for (const name of ["Ann", "Ben", "Cara"]) {
     state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: idOf(state, "Dee") });
   }
@@ -204,6 +211,7 @@ test("the counted tally decides execution, a tie means no execution, and a GM ex
   for (const name of ["Ann", "Ben", "Cara", "Dee", "Eli"]) {
     tied = reduce(tied, { type: "submit", playerId: idOf(tied, name), kind: "nomination", targetId: idOf(tied, name === "Ann" ? "Ben" : "Ann") });
   }
+  tied = reduce(tied, { type: "close-nominations" });
   tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Ann"), choice: "skip" });
   tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Ben"), choice: idOf(tied, "Ann") });
   tied = reduce(tied, { type: "vote", playerId: idOf(tied, "Cara"), choice: idOf(tied, "Ben") });
@@ -232,10 +240,9 @@ test("the phone and GM enforce the dead-vote rules over HTTP", async () => {
     assert.equal((await gm({ type: "resolve" })).data.state.phase, "lumination");
     const dawn = await gm({ type: "resolve" });
     assert.equal(dawn.data.state.phase, "dawnAccord");
-    assert.deepEqual(dawn.data.state.pendingDeadVotes, ["Ann"]);
-    const blocked = await gm({ type: "resolve", execute: "NO_EXEC" });
-    assert.equal(blocked.status, 400);
-    assert.match(blocked.data.error, /Waiting on votes:.*Ann/);
+    const blockedEarly = await gm({ type: "resolve", execute: "NO_EXEC" });
+    assert.equal(blockedEarly.status, 400);
+    assert.match(blockedEarly.data.error, /Close nominations/);
 
     const token = players.find((player) => player.name === "Ann").token;
     const nominated = await call(port, "/api/action", { token, body: { type: "submit", kind: "nomination", targetId: dawn.data.state.players.find((p) => p.name === "Ben").id } });
@@ -244,6 +251,12 @@ test("the phone and GM enforce the dead-vote rules over HTTP", async () => {
       const other = dawn.data.state.players.find((person) => person.name === "Ben");
       await call(port, "/api/action", { token: player.token, body: { type: "submit", kind: "nomination", targetId: other.id } });
     }
+    assert.equal((await gm({ type: "close-nominations" })).status, 200);
+    const waiting = (await call(port, "/api/state", { token: created.data.gmToken })).data;
+    assert.deepEqual(waiting.pendingDeadVotes, ["Ann"]);
+    const blocked = await gm({ type: "resolve", execute: "NO_EXEC" });
+    assert.equal(blocked.status, 400);
+    assert.match(blocked.data.error, /Waiting on votes:.*Ann/);
     const view = (await call(port, "/api/state", { token })).data;
     assert.equal(view.menu.some((item) => item.id === "nomination"), false);
     const vote = view.menu.find((item) => item.id === "vote");
@@ -254,7 +267,8 @@ test("the phone and GM enforce the dead-vote rules over HTTP", async () => {
     assert.equal(saved.status, 200, saved.data.error || "");
     const gmAfter = (await call(port, "/api/state", { token: created.data.gmToken })).data;
     assert.deepEqual(gmAfter.pendingDeadVotes, []);
-    assert.equal(gmAfter.voteProgress.voted, 1);
+    assert.equal(gmAfter.voteProgress.voted, 0);
+    assert.equal(gmAfter.voteProgress.eligible, 4);
     const stillWaiting = await gm({ type: "resolve", execute: "NO_EXEC" });
     assert.equal(stillWaiting.status, 400);
     for (const player of players.filter((seat) => seat.name !== "Ann")) {

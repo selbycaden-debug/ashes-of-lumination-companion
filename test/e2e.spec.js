@@ -56,7 +56,7 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
   await gm.screenshot({ path: "/opt/cursor/artifacts/lobby.png" });
   await expect(gm.getByTestId("advanced-setup")).not.toHaveAttribute("open");
   await gm.getByTestId("open-rulebook").click();
-  await expect(gm.getByTestId("rulebook-headline")).toHaveText("The main goal is always to kill the Ashen Tyrant.");
+  await expect(gm.getByTestId("rulebook-headline")).toHaveText("The main goal is always to kill The Ashen Tyrant.");
   await expect(gm.getByTestId("rulebook-band")).toContainText("Ashen: 1");
   await expect(gm.getByTestId("rulebook-band")).toContainText("Unaligned: 0");
   await expect(gm.getByTestId("rulebook-band")).toContainText("Lumen: 4");
@@ -146,7 +146,11 @@ test("five phones sit a full night, day, and vote", async ({ browser }) => {
     }
     await submitForms(page, ["form-nomination"]);
     await expect(page.getByText("Nomination submitted")).toBeVisible();
-    await submitForms(page, ["form-vote"]);
+  }
+  await gm.getByTestId("close-nominations").click();
+  for (const page of players) {
+    await page.getByRole("button", { name: "Act", exact: true }).click();
+    if (await page.getByTestId("form-vote").count()) await submitForms(page, ["form-vote"]);
   }
   await gm.getByRole("button", { name: "Vote", exact: true }).click();
   await expect(gm.getByTestId("voting-tab")).toContainText("Nominations");
@@ -561,7 +565,7 @@ test("the GM can broadcast a story beat onto the players' phones", async ({ brow
   await expect(player.getByTestId("story-remnant")).toHaveCount(0);
   await expect(player.getByTestId("story-lock")).not.toContainText("Lumen");
   await expect(player.getByTestId("story-lock")).toContainText("She stirred");
-  await expect(player.getByTestId("story-lock")).toContainText("[MISSING WORDS, see Q1]");
+  await expect(player.getByTestId("story-lock")).toContainText("lay in bed");
   await player.screenshot({ path: "/opt/cursor/artifacts/story-night-1.png" });
   await player.screenshot({ path: "/opt/cursor/artifacts/story-phone.png" });
 
@@ -717,7 +721,8 @@ test("a player does not see succession after the Tyrant dies", async ({ browser,
   expect((await gmCall({ type: "gm-kill", playerId: tyrant.id })).ok()).toBeTruthy();
   expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
   expect((await gmCall({ type: "resolve" })).ok()).toBeTruthy();
-  expect((await gmCall({ type: "resolve", execute: "NO_EXEC" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "close-nominations" })).ok()).toBeTruthy();
+  expect((await gmCall({ type: "resolve", execute: "NO_EXEC", confirmClose: true })).ok()).toBeTruthy();
 
   const cara = await (await stateOf(tokens.Cara)).json();
   expect(cara.phase).toBe("ashFall");

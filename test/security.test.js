@@ -186,6 +186,7 @@ test("finding 5: invite-response needs a real pending Syndic invite this round",
       body: { type: "submit", ability: "invites", ids: [gm.players.find((player) => player.name === "Ava").id] },
     });
     assert.equal(invited.status, 200, invited.data.error || "");
+    assert.equal((await table.gm({ type: "resolve" })).data.state.phase, "dawnAccord");
     const accepted = await call(port, "/api/action", {
       token: tokenOf(table.players, "Ava"),
       body: { type: "invite-response", accept: true },

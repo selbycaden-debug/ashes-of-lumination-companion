@@ -5,7 +5,7 @@
       "title": "Goal and how you win",
       "portraits": ["the-ashen-tyrant", "the-civic-luminary", "the-syndic", "the-luminary-paradox"],
       "points": [
-        "The main goal is to kill the Ashen Tyrant.",
+        "The main goal is to kill The Ashen Tyrant.",
         "The Lumen win when every Ashen and the Shadow Blade are gone. Killing the last Ashen is not enough while the Shadow Blade is still alive.",
         "After the Shadow Blade has taken over, killing that active Shadow Blade wins for the Lumen immediately.",
         "The Lumen also win if the Civic Luminary is alive when 4 or fewer players remain after a Dawn Accord vote.",
@@ -184,8 +184,8 @@
     },
     "the-watching-eye": {
       "when": "Ash Fall.",
-      "text": "Check one player to see if they are Ash Touched. A hit tells you who the Ashen Tyrant is, and only the Tyrant. A miss poisons a random player. If the target is Mire Touched, they are cured and you learn nothing.",
-      "limits": "You stop checking once you have found the Ash Touched player, or once the Ashen Tyrant is dead. You may check yourself."
+      "text": "Check one player to see if they are Ash Touched. A hit tells you who The Ashen Tyrant is, and only the Tyrant. A miss poisons a random player. If the target is Mire Touched, they are cured and you learn nothing.",
+      "limits": "You stop checking once you have found the Ash Touched player, or once The Ashen Tyrant is dead. You may check yourself."
     },
     "the-lucid-catalyst": {
       "when": "Ash Fall.",
@@ -224,8 +224,8 @@
     },
     "the-shadow-blade": {
       "when": "Ash Fall. Before takeover you check. After takeover you kill.",
-      "text": "You know your role from the start. When the Ashen Tyrant dies, you take over the kill and try to win alone, as the last one standing. Former Ashen do not share that win.",
-      "limits": "Before takeover, each night you check one other living player to learn if they are the Ashen Tyrant. You cannot check yourself. After takeover, the kill works like the Tyrant's. Killing you once you are active is an immediate Lumen win."
+      "text": "You know your role from the start. When The Ashen Tyrant dies, you take over the kill and try to win alone, as the last one standing. Former Ashen do not share that win.",
+      "limits": "Before takeover, each night you check one other living player to learn if they are The Ashen Tyrant. You cannot check yourself. After takeover, the kill works like the Tyrant's. Killing you once you are active is an immediate Lumen win."
     }
   }
 }

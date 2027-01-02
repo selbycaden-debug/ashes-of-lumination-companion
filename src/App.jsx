@@ -897,9 +897,24 @@ function PhaseBar({ state, act }) {
  <p className="text-sm" data-testid="win-suggestion">{labelSide(state.suggestedWinner)} win condition met. The game stays open until you end it.</p>
  )}
  {state.phase !== "ended" && <EndGame state={state} act={act} />}
- {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && (
- <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve" })}>
- {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : label}
+ {state.phase === "dawnAccord" && !state.ballotLocked && !state.lastShotWindow && (
+ <button data-testid="close-nominations" className="btn" onClick={() => act({ type: "close-nominations" })}>Close nominations</button>
+ )}
+ {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && (state.phase !== "dawnAccord" || state.ballotLocked || state.lastShotWindow) && (
+ <button data-testid="advance" className="btn" onClick={() => {
+   if (state.phase === "dawnAccord" && state.lastShotWindow) {
+     act({ type: "resolve", skipLastShot: true });
+     return;
+   }
+   if (state.phase === "dawnAccord") {
+     const waiting = [...(state.pendingLivingVotes || []), ...(state.pendingDeadVotes || [])];
+     if (waiting.length && !window.confirm("These players have not voted or saved yet: " + waiting.join(", ") + ". Close voting anyway?")) return;
+     act({ type: "resolve", confirmClose: waiting.length > 0 });
+     return;
+   }
+   act({ type: "resolve" });
+ }}>
+ {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : state.lastShotWindow ? "Skip the last shot" : label}
  </button>
  )}
  {state.block?.type === "coin" && (
@@ -1010,6 +1025,14 @@ function GmChat({ state, act }) {
  <input data-testid="chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="Private reply" />
  <button data-testid="chat-send" className="tap rounded-xl px-4">Send</button>
  </form>
+ <div className="mt-4" data-testid="gm-summon-chat">
+ <h3 className="serif text-xl">Summon chat</h3>
+ <p className="text-sm">You can watch this chat. Questions must be yes or no.</p>
+ <div className="mt-2 grid max-h-80 gap-2 overflow-auto text-sm">
+ {(state.chats || []).filter((c) => c.channel === "summon").length === 0 && <p>No summon messages yet.</p>}
+ {(state.chats || []).filter((c) => c.channel === "summon").map((msg) => <p key={msg.id}><span>{msg.name}: </span>{msg.text}</p>)}
+ </div>
+ </div>
  </section>
  );
 }
@@ -1250,7 +1273,7 @@ function PlayerScreen({ state, act, error, connected, onLeave, theme, onTheme })
  </header>
  <p className="table-rule" data-testid="phone-rule">{PHONE_RULE}</p>
  {state.voteProgress && state.voteProgress.voted < state.voteProgress.eligible && (
- <p className="vote-progress" data-testid="vote-waiting">Waiting on others. {state.voteProgress.voted} of {state.voteProgress.eligible} votes are in.</p>
+ <p className="vote-progress" data-testid="vote-waiting">Waiting on other players.</p>
  )}
  {state.phase === "ended" && state.recap ? <Recap recap={state.recap} /> : (
  <>
@@ -1490,7 +1513,9 @@ function ActionCard({ item, act, art, portraitRoleId }) {
 
 function PlayerChat({ state, act }) {
  const [text, setText] = useState("");
+ const [summonText, setSummonText] = useState("");
  const thread = state.chats.filter((c) => c.channel === "gm");
+ const summon = state.chats.filter((c) => c.channel === "summon");
  return (
  <section className="panel p-4">
  <p className="text-sm">Private notes to the GM. Talk with the table in person.</p>
@@ -1502,6 +1527,19 @@ function PlayerChat({ state, act }) {
  <input data-testid="chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="Private note to the GM" />
  <button data-testid="chat-send" className="tap rounded-xl px-4">Send</button>
  </form>
+ {state.summonChat && (
+ <div className="mt-4" data-testid="summon-chat">
+ <p className="text-sm">Summon chat. Questions must be yes or no. The first answer must be truthful. The GM can watch.</p>
+ <div className="mt-2 grid max-h-80 gap-2 overflow-auto text-sm" data-testid="summon-chat-log">
+ {summon.length === 0 && <p>No summon messages yet.</p>}
+ {summon.map((msg) => <p key={msg.id}><span>{msg.name}: </span>{msg.text}</p>)}
+ </div>
+ <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); act({ type: "chat", channel: "summon", text: summonText }).then(() => setSummonText("")); }}>
+ <input data-testid="summon-chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={summonText} onChange={(e) => setSummonText(e.target.value)} placeholder="Yes-or-no question" />
+ <button data-testid="summon-chat-send" className="tap rounded-xl px-4">Send</button>
+ </form>
+ </div>
+ )}
  </section>
  );
 }

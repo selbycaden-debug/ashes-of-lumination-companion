@@ -63,7 +63,7 @@ test("composition config is the Caden chart and the deal defaults stay inside it
   assert.equal(applyDeal(blankState(), eighteen).dealtCounts.ashen, 4);
 
   const book = rulebookFor(16, null);
-  assert.equal(book.headline, "The main goal is always to kill the Ashen Tyrant.");
+  assert.equal(book.headline, "The main goal is always to kill The Ashen Tyrant.");
   assert.equal(book.band.ashen, "4");
   assert.equal(book.band.unaligned, "1\u20132");
   assert.equal(book.band.lumen, "10\u201311");
@@ -238,7 +238,7 @@ async function playTable(port, count) {
   }
 
   const lobby = await call(port, "/api/state", { token: players[0].token });
-  assert.equal(lobby.data.rulebook.headline, "The main goal is always to kill the Ashen Tyrant.");
+  assert.equal(lobby.data.rulebook.headline, "The main goal is always to kill The Ashen Tyrant.");
   assert.equal(lobby.data.rulebook.playerCount, count);
   assert.equal(lobby.data.rulebook.dealt, null);
   assert.equal(JSON.stringify(lobby.data.seats).includes("roleId"), false);
@@ -290,11 +290,18 @@ async function playTable(port, count) {
       state = flipped.data.state;
       continue;
     }
-    if (state.phase === "dawnAccord") {
+    if (state.phase === "dawnAccord" && state.lastShotWindow) {
+      for (const player of players) {
+        const view = await call(port, "/api/state", { token: player.token });
+        await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.ability === "lastShot") });
+      }
+    } else if (state.phase === "dawnAccord") {
       for (const player of players) {
         const view = await call(port, "/api/state", { token: player.token });
         await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.id === "nomination") });
       }
+      const closedNoms = await gm({ type: "close-nominations" });
+      assert.equal(closedNoms.status, 200, closedNoms.data.error || "");
       for (const player of players) {
         const view = await call(port, "/api/state", { token: player.token });
         await submitMenus(port, player.token, { ...view.data, menu: (view.data.menu || []).filter((item) => item.id === "vote") });
@@ -309,7 +316,7 @@ async function playTable(port, count) {
       }
     }
     const before = state.phase;
-    const advanced = await gm({ type: "resolve" });
+    const advanced = await gm(state.phase === "dawnAccord" ? { type: "resolve", confirmClose: true, skipLastShot: true } : { type: "resolve" });
     assert.equal(advanced.status, 200, advanced.data.error || before);
     state = advanced.data.state;
     if (state.suggestedWinner && !state.winner) {

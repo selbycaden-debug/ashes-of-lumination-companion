@@ -285,7 +285,16 @@ export async function start(port = 0, options = {}) {
       const from = action.from === "gm" ? "gm" : "player";
       const seatName = who?.name || action.seatName || "";
       const name = from === "gm" ? "GM" : seatName || "Player";
-      game.chats.push({ id: game.seq++, channel: "gm", from, playerId: who?.id || playerId, name, seatName, text });
+      if (action.channel === "summon") {
+        if (from === "gm") throw new Error("The GM can watch the summon chat.");
+        const summoned = game.engine.summonedIds || [];
+        const necro = who && (who.roleId === "the-necroreclaimer" || who.tempRoleId === "the-necroreclaimer");
+        if (!who || (!necro && !summoned.includes(who.id))) throw new Error("The summon chat is closed.");
+        if (game.engine.phase !== "lumination" && game.engine.phase !== "dawnAccord") throw new Error("The summon chat is closed.");
+        game.chats.push({ id: game.seq++, channel: "summon", from, playerId: who.id, name, seatName, text });
+      } else {
+        game.chats.push({ id: game.seq++, channel: "gm", from, playerId: who?.id || playerId, name, seatName, text });
+      }
       if (game.chats.length > MAX_CHATS) game.chats = game.chats.slice(-MAX_CHATS);
       await persist();
       broadcast(game);

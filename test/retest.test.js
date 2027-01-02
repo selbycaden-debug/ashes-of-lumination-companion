@@ -91,11 +91,12 @@ test("a dead seat can vote only under the final-vote rules", () => {
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
   assert.equal(state.phase, "dawnAccord");
-  const menu = viewFor(state, { kind: "player", playerId: id("Ann"), name: "Ann" }, { chats: [], statements: [], code: "R" }).menu;
-  assert.ok(menu.some((item) => item.id === "vote"));
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
     state = reduce(state, { type: "submit", playerId: id(name), kind: "nomination", targetId: id("Dee") });
   }
+  state = reduce(state, { type: "close-nominations" });
+  const menu = viewFor(state, { kind: "player", playerId: id("Ann"), name: "Ann" }, { chats: [], statements: [], code: "R" }).menu;
+  assert.ok(menu.some((item) => item.id === "vote"));
   state = reduce(state, { type: "vote", playerId: id("Ann"), choice: id("Dee") });
   assert.throws(() => reduce(state, { type: "vote", playerId: id("Ann"), choice: "SAVE" }), /Vote submitted/);
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
@@ -104,6 +105,7 @@ test("a dead seat can vote only under the final-vote rules", () => {
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "close-nominations" });
   assert.equal(state.phase, "dawnAccord");
   assert.equal(state.players.find((player) => player.name === "Ann").finalVoteAvailable, false);
   const spent = viewFor(state, { kind: "player", playerId: id("Ann"), name: "Ann" }, { chats: [], statements: [], code: "R" });

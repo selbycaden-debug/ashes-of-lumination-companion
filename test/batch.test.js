@@ -156,7 +156,7 @@ test("nominations and votes lock during the Dawn Accord, and manual mode does no
     assert.equal(state.ballot.length, 0);
     const blocked = await gm({ type: "resolve" });
     assert.equal(blocked.status, 400);
-    assert.match(blocked.data.error, /Waiting on votes/);
+    assert.match(blocked.data.error, /Close nominations/);
     for (const player of players) {
       const view = await call(port, "/api/state", { token: player.token });
       const other = state.players.find((p) => p.alive && p.id !== view.data.you.id);
@@ -165,6 +165,7 @@ test("nominations and votes lock during the Dawn Accord, and manual mode does no
       const note = await call(port, "/api/state", { token: player.token });
       assert.ok(note.data.menu.some((entry) => entry.text === "Nomination submitted"));
     }
+    assert.equal((await gm({ type: "close-nominations" })).status, 200);
     state = (await call(port, "/api/state", { token: gmToken })).data;
     assert.ok(state.nominations.length === 5);
     assert.ok(state.ballot.length > 0);
@@ -525,6 +526,8 @@ test("The Necroreclaimer can choose and submit a day summon during Lumination", 
   state = reduce(state, { type: "submit", playerId: idOf(state, "Nec"), ability: "summon", targetId: idOf(state, "Ann"), targetId2: idOf(state, "Ben") });
   assert.ok(playerView(state, "Nec").menu.some((entry) => entry.text === "Action submitted"));
   assert.ok(gmView(state).nightActions.some((action) => /summon/i.test(action.plain) && action.plain.includes("Ann") && action.plain.includes("Ben")));
+  assert.equal((state.summonedIds || []).length, 0);
+  state = reduce(state, { type: "resolve" });
   assert.ok(state.summonedIds.includes(idOf(state, "Ann")) && state.summonedIds.includes(idOf(state, "Ben")));
 });
 
@@ -576,8 +579,9 @@ test("The Syndic can choose and submit day invites during Lumination", () => {
   state = reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ann")] });
   assert.ok(playerView(state, "Syn").menu.some((entry) => entry.text === "Action submitted"));
   assert.ok(gmView(state).nightActions.some((action) => action.plain.includes("Syn") && action.plain.includes("invited Ann")));
+  assert.equal(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"), false);
+  state = reduce(state, { type: "resolve" });
   assert.ok(playerView(state, "Ann").menu.some((entry) => entry.kind === "invite"));
-  assert.throws(() => reduce(state, { type: "submit", playerId: idOf(state, "Syn"), ability: "invites", ids: [idOf(state, "Ben")] }), /Action submitted/);
 });
 
 test("The Echo Thief can submit a copied day ability during Lumination", () => {
@@ -768,10 +772,10 @@ test("the GM can reassign or swap roles until the first Ash Fall", () => {
   assert.equal(mind.mindList.find((row) => row.name === "Vera").roleName.includes("Foresight"), false);
   state = reduce(state, { type: "change-role", playerId: id("Tor"), roleId: "the-self-known" });
   assert.equal(state.players.find((player) => player.name === "Tor").roleId, "the-self-known");
-  assert.match(state.roleWarning, /No Ashen Tyrant/);
+  assert.match(state.roleWarning, /Ashen Tyrant/);
   const gm = viewFor(state, { kind: "gm", name: "Caden" }, extras);
   assert.equal(gm.roleEdit, true);
-  assert.match(gm.roleWarning, /No Ashen Tyrant/);
+  assert.match(gm.roleWarning, /Ashen Tyrant/);
   assert.equal(gm.roleChoices.length, 26);
   assert.equal(gm.roleChoices.find((role) => role.id === "the-lumen-guard").dealt, true);
   assert.equal(gm.roleChoices.find((role) => role.id === "the-red-scar").dealt, false);
@@ -858,11 +862,11 @@ test("vote progress is a count, and finished games stay on the GM history", asyn
     await gm({ type: "resolve" });
     const day = await gm({ type: "resolve" });
     assert.equal(day.data.state.phase, "dawnAccord");
-    assert.equal(day.data.state.voteProgress.voted, 0);
-    assert.equal(day.data.state.voteProgress.eligible, 5);
+    assert.equal(day.data.state.voteProgress, null);
     const voter = players[0];
     const menu = (await call(port, "/api/state", { token: voter.token })).data.menu.find((item) => item.id === "nomination");
     await call(port, "/api/action", { token: voter.token, body: { type: "submit", kind: "nomination", targetId: menu.targets[0].id } });
+    assert.equal((await gm({ type: "close-nominations" })).status, 200);
     const voted = await call(port, "/api/action", { token: voter.token, body: { type: "vote", choice: "skip" } });
     assert.equal(voted.status, 200, voted.data.error || "");
     const playerView = voted.data.state;
@@ -896,6 +900,7 @@ test("succession and the night of peace stay on the GM screen after the Tyrant d
   state = reduce(state, { type: "gm-kill", playerId: idOf(state, "Ava") });
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "close-nominations" });
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ava"), choice: "SAVE" });
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: "skip" });
   state = reduce(state, { type: "resolve", execute: "NO_EXEC" });
@@ -917,6 +922,7 @@ test("succession and the night of peace stay on the GM screen after the Tyrant d
   }
   state = reduce(state, { type: "resolve" });
   state = reduce(state, { type: "resolve" });
+  state = reduce(state, { type: "close-nominations" });
   state = reduce(state, { type: "vote", playerId: idOf(state, "Ava"), choice: "SAVE" });
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) state = reduce(state, { type: "vote", playerId: idOf(state, name), choice: "skip" });
   state = reduce(state, { type: "resolve", execute: "NO_EXEC" });

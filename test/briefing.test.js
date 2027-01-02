@@ -24,7 +24,7 @@ test("the how-to-play copy teaches players from the rulebook, and needs no table
     assert.equal(body.roles.length, ROLES.length);
     assert.equal(body.steps[0].title, "Goal and how you win");
     assert.equal(body.steps.some((step) => step.id === "setup"), false);
-    assert.match(JSON.stringify(body.steps), /The main goal is to kill the Ashen Tyrant/);
+    assert.match(JSON.stringify(body.steps), /The main goal is to kill The Ashen Tyrant/);
     assert.match(JSON.stringify(body.steps), /Never show your phone to other players/);
     assert.match(JSON.stringify(body.steps), /three players with the most nominations/);
     const lumination = body.steps.find((step) => step.id === "lumination");
