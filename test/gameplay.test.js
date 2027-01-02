@@ -208,7 +208,7 @@ test("player-facing text uses The Ashen Tyrant and drops draft notes", () => {
   const view = playerView(state, "Ann");
   const text = JSON.stringify(view.catalogue || view.rulebook || {});
   assert.match(view.rulebook.headline, /The Ashen Tyrant/);
-  assert.doesNotMatch(text, /OPEN question|team chat|placeholder — Ahsoka|5-player rule/);
+  assert.doesNotMatch(text, /OPEN question|team chat|placeholder — Ahsoka|5-player rule|old app spec|this prototype/);
   const eye = openDay([
     { name: "Eye", roleId: "the-watching-eye" },
     { name: "Tor", roleId: "the-ashen-tyrant" },

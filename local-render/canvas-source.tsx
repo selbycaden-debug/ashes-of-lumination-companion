@@ -530,7 +530,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Summons two dead players for the day; they must vote as it votes.",
     ability:
-      "Lumination. Summons two dead players for that Lumination (starts with 1 use, at most 1 held; the recharge rule: it comes back once 5 more players have died after a use; at most one summon per Lumination; needs at least two dead). Both must vote the way The Necroreclaimer votes, so its vote counts as 3 that day. It may only ask yes-or-no questions. Each summoned player must answer its first question truthfully; after that they may lie. The same dead player can be summoned again later. The rebuild wins over the old app spec (2 uses, Ash Fall, summon fails on Ashen).",
+      "Lumination. Summons two dead players for that Lumination (starts with 1 use, at most 1 held; the recharge rule: it comes back once 5 more players have died after a use; at most one summon per Lumination; needs at least two dead). Both must vote the way The Necroreclaimer votes, so its vote counts as 3 that day. It may only ask yes-or-no questions. Each summoned player must answer its first question truthfully; after that they may lie. The same dead player can be summoned again later.",
     ash: "none",
     day: "summon",
     masked: false,
@@ -650,7 +650,7 @@ const ROLES: RoleDef[] = [
     team: "Unaligned",
     short: "First in Tyrant succession; after takeover it hunts everyone and wins alone if last standing.",
     ability:
-      "Knows its role from the start. First in Tyrant succession. Before takeover: this prototype offers one check per Ash Fall on whether a living player is The Ashen Tyrant; Mire Touched falsifies that check; Ash Touched may make it true or false (Caden, Nov 17). After takeover, the kill works like the Tyrant's (any other living player or skip; protection, immunity, or cancellation stops it; no retry or explanation). Takeover is secret. Killing the active Shadow Blade is an immediate Lumen victory. Caden (Nov 16, 2026): the Blade wins alone; former Ashen are not told who is killing and can help or sabotage. Former Ashen do not share its win (Caden, Nov 17 card).",
+      "Knows its role from the start. First in Tyrant succession. Before takeover: each Ash Fall it may check whether a living player is The Ashen Tyrant; Mire Touched falsifies that check; Ash Touched may make it true or false (Caden, Nov 17). After takeover, the kill works like the Tyrant's (any other living player or skip; protection, immunity, or cancellation stops it; no retry or explanation). Takeover is secret. Killing the active Shadow Blade is an immediate Lumen victory. Caden (Nov 16, 2026): the Blade wins alone; former Ashen are not told who is killing and can help or sabotage. Former Ashen do not share its win (Caden, Nov 17 card).",
     ash: "shadowCheck",
     day: "none",
     masked: true,

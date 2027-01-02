@@ -52,9 +52,13 @@ const FIVE = [
 
 test("a dead player sees Vote and Save, cannot nominate, and a save keeps the vote for later", () => {
   let state = toDawn(FIVE, ["Ann"]);
+  const beforeClose = playerView(state, "Ann").menu;
+  assert.equal(beforeClose.some((item) => item.kind === "vote"), false);
+  assert.equal(beforeClose.some((item) => (item.targets || []).some((target) => target.id === "SAVE" || target.id === "skip")), false);
   for (const name of ["Ben", "Cara", "Dee", "Eli"]) {
     state = reduce(state, { type: "submit", playerId: idOf(state, name), kind: "nomination", targetId: idOf(state, "Dee") });
   }
+  assert.equal(playerView(state, "Ann").menu.some((item) => item.kind === "vote"), false);
   state = reduce(state, { type: "close-nominations" });
   const menu = playerView(state, "Ann").menu;
   assert.equal(menu.some((item) => item.id === "nomination"), false);

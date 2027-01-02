@@ -327,7 +327,7 @@ async function playTable(port, count) {
     }
     if (state.players.some((p) => !p.alive)) sawDeath = true;
     if (state.phase === "ashFall") rounds += 1;
-    if (state.phase === before && !state.winner && !state.block) {
+    if (state.phase === before && !state.winner && !state.block && !state.lastShotWindow) {
       assert.fail("Stuck in " + before + " at " + count + " players");
     }
   }

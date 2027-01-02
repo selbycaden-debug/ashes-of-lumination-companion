@@ -657,7 +657,7 @@ function menuFor(state, player) {
         targets: state.players.filter((p) => p.alive && p.id !== player.id).map((p) => ({ id: p.id, name: p.name })),
       });
     }
-    if (state.phase === "dawnAccord" && isDeadFinalVoter(state, player)) {
+    if (state.phase === "dawnAccord" && state.ballotLocked && !state.lastShotWindow && isDeadFinalVoter(state, player)) {
       if (summonedPersonalVoteBlocked(state, player)) {
         items.push({ id: "vote", kind: "note", text: "Summoned this Accord. Your personal final vote stays unspent." });
       } else {
