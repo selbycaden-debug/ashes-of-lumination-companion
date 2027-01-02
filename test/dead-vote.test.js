@@ -254,6 +254,7 @@ test("the phone and GM enforce the dead-vote rules over HTTP", async () => {
     assert.equal(saved.status, 200, saved.data.error || "");
     const gmAfter = (await call(port, "/api/state", { token: created.data.gmToken })).data;
     assert.deepEqual(gmAfter.pendingDeadVotes, []);
+    assert.equal(gmAfter.voteProgress.voted, 1);
     const stillWaiting = await gm({ type: "resolve", execute: "NO_EXEC" });
     assert.equal(stillWaiting.status, 400);
     for (const player of players.filter((seat) => seat.name !== "Ann")) {

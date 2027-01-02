@@ -139,7 +139,10 @@ function useSeat(token, onInvalid) {
  };
  ws.onmessage = (event) => {
  const msg = JSON.parse(event.data);
- if (msg.state) setState(msg.state);
+ if (msg.state) {
+  setError("");
+  setState(msg.state);
+ }
  };
  ws.onclose = (event) => {
  setConnected(false);

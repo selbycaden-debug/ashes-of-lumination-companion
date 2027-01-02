@@ -1626,8 +1626,7 @@ function voteProgress(state) {
   if (state.phase !== "dawnAccord") return null;
   const eligible = state.players.filter((player) => player.alive || player.finalVoteAvailable);
   const voted = eligible.filter((player) => {
-    const choice = (state.votes || {})[player.id];
-    return choice && choice !== "SAVE";
+    return Boolean((state.votes || {})[player.id]);
   });
   return { voted: voted.length, eligible: eligible.length };
 }
