@@ -264,3 +264,17 @@ export function pickFuzzDayAction(state, p) {
 export function pendingInvites(state) {
   return state.results.filter((r) => r.text.indexOf("The Syndic has invited you") === 0).map((r) => r.playerId);
 }
+
+export function canLastShot(state, p) {
+  if (!p || p.roleId !== "sunmark-shooter") return false;
+  if ((p.charges || 0) <= 0) return false;
+  if (state.phase !== "dawnAccord" || !state.hadExecution) return false;
+  if (state.lastExecutedRoleId !== "sunmark-shooter" || state.lastExecutedName !== p.name) return false;
+  return !(state.actions || []).some(
+    (action) =>
+      action.playerId === p.id &&
+      action.round === state.round &&
+      action.phase === "dawnAccord" &&
+      String(action.label || "").includes("last shot"),
+  );
+}

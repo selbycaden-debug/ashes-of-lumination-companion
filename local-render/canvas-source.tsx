@@ -362,7 +362,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Asks the GM whether a named player has a named role.",
     ability:
-      "During Lumination, ask the GM a question about a specific player and role, e.g. \"Is Caden The Ashen Child?\" The GM answers truthfully unless Mire Touched (false) or Ash Touched (Caden, Nov 17: may be true or false) applies. Starts with 1 use (at most 1 held). Caden's 5-player rule: after a use, it comes back once 5 more players have died; at most one question per Lumination.",
+      "During Lumination, ask the GM a question about a specific player and role, e.g. \"Is Caden The Ashen Child?\" The GM answers truthfully unless Mire Touched (false) or Ash Touched (Caden, Nov 17: may be true or false) applies. Starts with 1 use (at most 1 held). the recharge rule: after a use, it comes back once 5 more players have died; at most one question per Lumination.",
     ash: "none",
     day: "question",
     masked: false,
@@ -374,7 +374,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "If executed at The Dawn Accord, the Ashen win immediately.",
     ability:
-      "Passive. If executed at The Dawn Accord, the Ashen immediately win. Knows its own role from the start. After a Shadow Blade takeover this win is a rulebook OPEN question.",
+      "Passive. If executed at The Dawn Accord, the Ashen immediately win. Knows its own role from the start. After a Shadow Blade takeover the Ashen Child win is unchanged.",
     ash: "none",
     day: "none",
     masked: false,
@@ -410,7 +410,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Public day shot that misses Lumen, Unaligned, and The Red Scar, and kills any other Ashen and an active Shadow Blade.",
     ability:
-      "Lumination, before voting. Publicly declares a shot at a player. Caden: the bullet misses Lumen, Unaligned, and The Red Scar, and kills any other Ashen and an ACTIVE Shadow Blade (a pre-takeover Blade is a miss). Starts with 1 shot (at most 1 held). Caden's 5-player rule: after a shot, it comes back once 5 more players have died; at most one shot per Lumination. Not affected by poison or being Ash Touched. If cancelled, no shot happens. Caden: if executed with an unused shot, it may fire one last public shot. Whether a shield stops the shot, whether it may self-target, and whether a converted Paradox counts as Ashen for the bullet are OPEN.",
+      "Lumination, before voting. Publicly declares a shot at a player. Caden: the bullet misses Lumen, Unaligned, and The Red Scar, and kills any other Ashen and an ACTIVE Shadow Blade (a pre-takeover Blade is a miss). Starts with 1 shot (at most 1 held). the recharge rule: after a shot, it comes back once 5 more players have died; at most one shot per Lumination. Not affected by poison or being Ash Touched. If cancelled, no shot happens. Caden: if executed with an unused shot, it may fire one last public shot. A shield stops the shot. The shooter cannot target itself. A converted Paradox counts as Ashen for the bullet.",
     ash: "none",
     day: "shot",
     masked: true,
@@ -434,7 +434,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Shields one player each Ash Fall for that night and the following Lumination.",
     ability:
-      "Ash Fall. Shields one player each Ash Fall (may be itself; may repeat — shielding the same player on back-to-back nights is allowed; Caden, Nov 17 card). That player cannot die during that Ash Fall or the following Lumination; then the shield is gone (Caden, Nov 16, 2026). A shield does not stop execution at The Dawn Accord. Whether a shield blocks poison from landing, or only death, is OPEN.",
+      "Ash Fall. Shields one player each Ash Fall (may be itself; may repeat — shielding the same player on back-to-back nights is allowed; Caden, Nov 17 card). That player cannot die during that Ash Fall or the following Lumination; then the shield is gone (Caden, Nov 16, 2026). A shield does not stop execution at The Dawn Accord. A shield stops the death from poison.",
     ash: "shieldAny",
     day: "none",
     masked: true,
@@ -446,7 +446,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "At setup, learns whether its two neighbors share alignment.",
     ability:
-      "Once, before the first Ash Fall. Learns whether its two neighbors share alignment. Yes only if both are Lumen or both are Ashen. An Unaligned neighbor with anyone else is No. Neighbors come from the app's player order. The old app idea that a Yes also names a random Lumen was not reconfirmed (OPEN).",
+      "Once, before the first Ash Fall. Learns whether its two neighbors share alignment. Yes only if both are Lumen or both are Ashen. An Unaligned neighbor with anyone else is No. Neighbors come from the app's player order. ",
     ash: "none",
     day: "none",
     masked: false,
@@ -494,7 +494,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "First Ashen kill attempt: survives and a coin flip may convert it. Execution poisons its voters.",
     ability:
-      "The first time an Ashen tries to kill it, it survives and the GM secretly flips a coin. Heads: stays Lumen. Tails: becomes Ashen, joins the Ashen team chat, learns its teammates, and gains a nightly kill. The survival and flip only happen once. If executed, everyone who voted for it is poisoned (counts toward the three-poison death). Unmasked on purpose. Caden (Nov 18): after converting it has its own kill every night, separate from the Tyrant's (so 2 deaths a night are possible), and it never inherits the Tyrant kill. Caden (Nov 18 card): it keeps its kill after the Tyrant dies, and the night of peace does not pause it (Caden, Nov 18 card: \"Yes, the Paradox still kills\"). Whether a Red Scar day kill or a Shadow Blade kill counts as an Ashen kill attempt, and post-conversion masking, are OPEN.",
+      "The first time an Ashen tries to kill it, it survives and the GM secretly flips a coin. Heads: stays Lumen. Tails: becomes Ashen, learns its teammates, and gains a nightly kill. The survival and flip only happen once. If executed, everyone who voted for it is poisoned (counts toward the three-poison death). Unmasked on purpose. Caden (Nov 18): after converting it has its own kill every night, separate from the Tyrant's (so 2 deaths a night are possible), and it never inherits the Tyrant kill. Caden (Nov 18 card): it keeps its kill after the Tyrant dies, and the night of peace does not pause it (Caden, Nov 18 card: \"Yes, the Paradox still kills\"). A Red Scar day kill and a Shadow Blade kill count as Ashen kill attempts.",
     ash: "paradoxKill",
     day: "none",
     masked: false,
@@ -506,7 +506,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "At setup, is shown 4 players, exactly one of whom is Ashen.",
     ability:
-      "Start of game. Shown 4 players; exactly one of them is always Ashen. The app picks the 4 at random, with GM override. Whether the other 3 are always Lumen, and whether the Judge can appear in its own 4, are OPEN.",
+      "Start of game. Shown 4 players; exactly one of them is always Ashen. The app picks the 4 at random, with GM override. The Judge is told only that one of the four is Ashen, and is not told which of the other three are Lumen.",
     ash: "none",
     day: "none",
     masked: false,
@@ -530,7 +530,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Summons two dead players for the day; they must vote as it votes.",
     ability:
-      "Lumination. Summons two dead players for that Lumination (starts with 1 use, at most 1 held; Caden's 5-player rule: it comes back once 5 more players have died after a use; at most one summon per Lumination; needs at least two dead). Both must vote the way The Necroreclaimer votes, so its vote counts as 3 that day. It may only ask yes-or-no questions. Each summoned player must answer its first question truthfully; after that they may lie. The same dead player can be summoned again later. The rebuild wins over the old app spec (2 uses, Ash Fall, summon fails on Ashen).",
+      "Lumination. Summons two dead players for that Lumination (starts with 1 use, at most 1 held; the recharge rule: it comes back once 5 more players have died after a use; at most one summon per Lumination; needs at least two dead). Both must vote the way The Necroreclaimer votes, so its vote counts as 3 that day. It may only ask yes-or-no questions. Each summoned player must answer its first question truthfully; after that they may lie. The same dead player can be summoned again later.",
     ash: "none",
     day: "summon",
     masked: false,
@@ -554,7 +554,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Hunts the Ash Touched player; a hit names The Ashen Tyrant, a miss poisons someone. Stops once it finds them or the Tyrant dies.",
     ability:
-      "Ash Fall. Checks one player to see if they are Ash Touched. Correct: learns who The Ashen Tyrant is (only the Tyrant, never the current killer, so it never reveals The Shadow Blade). If the target is Mire Touched, they are cured and the Eye gets no information. Wrong: a random player becomes Mire Touched for the next day (counts toward three-poison death). Once the Eye has found the Ash Touched player, or once The Ashen Tyrant is dead, it has no further checks (Caden ruling, Nov 16, 2026). Whether it may check itself is OPEN; this prototype allows it.",
+      "Ash Fall. Checks one player to see if they are Ash Touched. Correct: learns who The Ashen Tyrant is (only the Tyrant, never the current killer, so it never reveals The Shadow Blade). If the target is Mire Touched, they are cured and the Eye gets no information. Wrong: a random player becomes Mire Touched for the next day (counts toward three-poison death). Once the Eye has found the Ash Touched player, or once The Ashen Tyrant is dead, it has no further checks (Caden ruling, Nov 16, 2026). It may check itself.",
     ash: "watchingEye",
     day: "none",
     masked: true,
@@ -566,7 +566,7 @@ const ROLES: RoleDef[] = [
     team: "Lumen",
     short: "Swaps two other players' abilities for that Ash Fall and the following Lumination.",
     ability:
-      "Ash Fall. Swaps two other players' abilities for that Ash Fall and the following Lumination — not alignment or win conditions. Both learn their new role for the day, but not who they swapped with. Cannot swap itself. Resolution order with kills, shields, and cancels is OPEN.",
+      "Ash Fall. Swaps two other players' abilities for that Ash Fall and the following Lumination — not alignment or win conditions. Both learn their new role for the day, but not who they swapped with. Cannot swap itself. Swaps resolve before kills.",
     ash: "twoOther",
     day: "none",
     masked: false,
@@ -602,7 +602,7 @@ const ROLES: RoleDef[] = [
     team: "Ashen",
     short: "Secretly kills one player during Lumination (1 use; comes back after 5 more deaths).",
     ability:
-      "Lumination. Secretly kills one player during the day. Starts with 1 use (at most 1 held). Caden's 5-player rule: after a use, it comes back once 5 more players have died; at most one per Lumination. Submitted privately; using it does not reveal who The Red Scar is. Resolves at the end of Lumination, before The Dawn Accord. May target any other living player, including teammates; cannot target itself. Protection, immunity, or cancellation stops the kill and still spends the charge. The Sunmark bullet misses The Red Scar. First Ashen heir to the Tyrant kill if The Shadow Blade does not take over (Caden, Nov 18; at most 2 passes per game).",
+      "Lumination. Secretly kills one player during the day. Starts with 1 use (at most 1 held). the recharge rule: after a use, it comes back once 5 more players have died; at most one per Lumination. Submitted privately; using it does not reveal who The Red Scar is. When the GM resolves the day, this kill happens first, before a Sunmark shot and the other day actions. May target any other living player, including teammates; cannot target itself. Protection, immunity, or cancellation stops the kill and still spends the charge. The Sunmark bullet misses The Red Scar. First Ashen heir to the Tyrant kill if The Shadow Blade does not take over (Caden, Nov 18; at most 2 passes per game).",
     ash: "none",
     day: "dayKill",
     masked: false,
@@ -614,7 +614,7 @@ const ROLES: RoleDef[] = [
     team: "Ashen",
     short: "Gains the ability of the most recently executed player for the following round (not Unaligned roles or The Ashen Mind).",
     ability:
-      "Copies both passive and active abilities of the most recently executed player for the following round — not alignment or win conditions. Gets fresh uses. If nobody is executed, it keeps the previous copy, but spent uses stay spent. Caden (Nov 16, 2026): it can't copy Unaligned roles or The Ashen Mind, and copying The Ashen Tyrant after its execution gives a one-time kill. Copying and inheriting the Tyrant kill do not stack (one nightly kill). Cannot use a copied Tyrant kill during the night of peace. Third Ashen heir to the Tyrant kill, after The Red Scar and The Ashen Mirebane (Caden, Nov 18; at most 2 passes per game). Copying special passives such as The Ashen Child is OPEN.",
+      "Copies both passive and active abilities of the most recently executed player for the following round — not alignment or win conditions. Gets fresh uses. If nobody is executed, it keeps the previous copy, but spent uses stay spent. Caden (Nov 16, 2026): it can't copy Unaligned roles or The Ashen Mind, and copying The Ashen Tyrant after its execution gives a one-time kill. Copying and inheriting the Tyrant kill do not stack (one nightly kill). Cannot use a copied Tyrant kill during the night of peace. Third Ashen heir to the Tyrant kill, after The Red Scar and The Ashen Mirebane (Caden, Nov 18; at most 2 passes per game). Copying The Ashen Child copies that passive.",
     ash: "none",
     day: "none",
     masked: false,
@@ -626,7 +626,7 @@ const ROLES: RoleDef[] = [
     team: "Ashen",
     short: "Poisons one non-Ashen player each Ash Fall. Three successful poisons kill the following night.",
     ability:
-      "Ash Fall. Poisons one player each Ash Fall (Mire Touched). Can poison only non-Ashen players — not itself or teammates. May poison the same player on consecutive nights. Three successful poisons total (not necessarily in a row) cause death the following night. Blocked or cancelled attempts do not count. Whether a shield blocks poison from landing, or only the death, is OPEN. Second Ashen heir to the Tyrant kill, after The Red Scar (Caden, Nov 18; at most 2 passes per game).",
+      "Ash Fall. Poisons one player each Ash Fall (Mire Touched). Can poison only non-Ashen players — not itself or teammates. May poison the same player on consecutive nights. Three successful poisons total (not necessarily in a row) cause death the following night. Blocked or cancelled attempts do not count. A shield stops the death from poison. Second Ashen heir to the Tyrant kill, after The Red Scar (Caden, Nov 18; at most 2 passes per game).",
     ash: "poisonNonAshen",
     day: "none",
     masked: false,
@@ -638,7 +638,7 @@ const ROLES: RoleDef[] = [
     team: "Unaligned",
     short: "Invites players to the syndicate; wins when every living player is the Syndic, a recruit, or Ashen.",
     ability:
-      "Lumination. May send as many invites as it wants each Lumination; players must accept to join. Caden (Nov 16, 2026): wins when every living player is The Syndic, one of its recruits, or Ashen; anyone else must join or die first. Caden (Nov 17): its living recruits win with it; dead recruits do not. Caden (Nov 18): it should recruit only Lumen; an invited Ashen may accept or refuse; if an Ashen joins, The Syndic dies automatically the following night (nothing saves it), the Ashen recruit gets no shield, and no Ashen shares a Syndic win. A recruit who joins gets a one-time shield, used at night before they know whether they would die (it protects only that recruit; Caden, Nov 17 card). If an Ashen joins, The Syndic dies the following Ash Fall. Membership is private to the GM unless revealed. Unmasked on purpose. Whether it must recruit The Shadow Blade, and whether a shield can save it from its own death, are OPEN.",
+      "Lumination. May send as many invites as it wants each Lumination; players must accept to join. Caden (Nov 16, 2026): wins when every living player is The Syndic, one of its recruits, or Ashen; anyone else must join or die first. Caden (Nov 17): its living recruits win with it; dead recruits do not. Caden (Nov 18): it should recruit only Lumen; an invited Ashen may accept or refuse; if an Ashen joins, The Syndic dies automatically the following night (nothing saves it), the Ashen recruit gets no shield, and no Ashen shares a Syndic win. A recruit who joins gets a one-time shield, used at night before they know whether they would die (it protects only that recruit; Caden, Nov 17 card). If an Ashen joins, The Syndic dies the following Ash Fall. Membership is private to the GM unless revealed. Unmasked on purpose. ",
     ash: "none",
     day: "invite",
     masked: false,
@@ -650,7 +650,7 @@ const ROLES: RoleDef[] = [
     team: "Unaligned",
     short: "First in Tyrant succession; after takeover it hunts everyone and wins alone if last standing.",
     ability:
-      "Knows its role from the start. First in Tyrant succession. Before takeover (approved idea, details OPEN): this prototype offers one check per Ash Fall on whether a living player is The Ashen Tyrant; Mire Touched falsifies that check; Ash Touched may make it true or false (Caden, Nov 17). After takeover, the kill works like the Tyrant's (any other living player or skip; protection, immunity, or cancellation stops it; no retry or explanation). Takeover is secret. Killing the active Shadow Blade is an immediate Lumen victory. Caden (Nov 16, 2026): the Blade wins alone; former Ashen are not told who is killing and can help or sabotage. Former Ashen do not share its win (Caden, Nov 17 card).",
+      "Knows its role from the start. First in Tyrant succession. Before takeover: each Ash Fall it may check whether a living player is The Ashen Tyrant; Mire Touched falsifies that check; Ash Touched may make it true or false (Caden, Nov 17). After takeover, the kill works like the Tyrant's (any other living player or skip; protection, immunity, or cancellation stops it; no retry or explanation). Takeover is secret. Killing the active Shadow Blade is an immediate Lumen victory. Caden (Nov 16, 2026): the Blade wins alone; former Ashen are not told who is killing and can help or sabotage. Former Ashen do not share its win (Caden, Nov 17 card).",
     ash: "shadowCheck",
     day: "none",
     masked: true,
@@ -777,7 +777,7 @@ function rulebookFor(count: number, dealt: { ashen: number; lumen: number; unali
   const syndic = ROLES.find((r: RoleDef) => r.id === "the-syndic");
   const blade = ROLES.find((r: RoleDef) => r.id === "the-shadow-blade");
   return {
-    headline: "The main goal is always to kill the Ashen Tyrant.",
+    headline: "The main goal is always to kill The Ashen Tyrant.",
     playerCount: count,
     minPlayers: MIN_PLAYERS,
     maxPlayers: MAX_PLAYERS,
@@ -811,7 +811,7 @@ function startingCharges(_n: number): number {
   return 1;
 }
 
-// Caden ruling (Nov 16, 2026), the 5-player rule: a once-used ability regains a use only after 5 more
+// Caden ruling (Nov 16, 2026), the recharge rule: a once-used ability regains a use only after 5 more
 // players have died since that ability was used. This replaces the GM recharge threshold setting and the
 // rulebook's 15/10/5 chart. Caden (Nov 17): kills and executions both count. Caden (Nov 18 card): "Yes, every death counts"
 // — poison deaths, Sunmark shots and a Soulbound partner's death too (every death goes through applyDeath).
@@ -832,7 +832,7 @@ function rechargeByDeaths(state: GameState): GameState {
       ...next,
       players: next.players.map((p: Player) => (p.id === r.id ? { ...p, charges: 1, usedAtDeaths: -1 } : p)),
     };
-    next = addLog(next, r.name + " regained 1 use: " + RECHARGE_DEATHS + " more players have died since they used their ability (Caden 5-player rule).");
+    next = addLog(next, r.name + " regained 1 use: " + RECHARGE_DEATHS + " more players have died since they used their ability (the recharge rule).");
     next = addResult(next, r.id, "Your ability has 1 use again: " + RECHARGE_DEATHS + " more players have died since you used it.");
   }
   return next;
@@ -873,7 +873,7 @@ function deadVoteInfo(state: GameState): { living: number; deadCast: string[]; c
   const deadCast: string[] = [];
   for (const id of Object.keys(state.votes || {})) {
     const v = state.votes[id];
-    if (!v || v === "SAVE") continue;
+    if (!v || v === "SAVE" || v === "skip") continue;
     const p = playerById(state.players, id);
     if (!p) continue;
     if (votedAsLiving(state, p)) {
@@ -900,7 +900,7 @@ function consumeFinalVotes(state: GameState): GameState {
       if (p.alive || !p.finalVoteAvailable) return p;
       if (livingAtDawn.indexOf(p.id) >= 0) return p;
       const v = state.votes[p.id];
-      if (v && v !== "SAVE" && countedDead.indexOf(p.id) >= 0) return { ...p, finalVoteAvailable: false };
+      if (v && v !== "SAVE" && v !== "skip" && countedDead.indexOf(p.id) >= 0) return { ...p, finalVoteAvailable: false };
       return p;
     }),
   };
@@ -919,10 +919,10 @@ function distributionLabel(n: number, unalignedPick?: number, rechargeAt?: numbe
   if (n >= 16) parts.push("Unaligned at 16–20 is 1–2; the GM picks inside the range (Design default D52, Nov 21 audit). The random deal uses 1 at 16–17 and 2 at 18–20. Ashen at 16–20 is exactly 4.");
   void rechargeAt;
   parts.push(
-    "Charged roles (The Self Known, Sunmark Shooter, The Necroreclaimer, The Red Scar) start with 1 use and hold at most 1. Caden's 5-player rule: a used ability regains its use only after 5 more players have died since it was used. This replaces the old recharge threshold and the 15/10/5 chart. Every death counts: kills, executions, poison, Sunmark shots and Soulbound deaths (Caden, Nov 17–18). 5 deaths at every player count, small games included (Caden, Nov 17 card).",
+    "Charged roles (The Self Known, Sunmark Shooter, The Necroreclaimer, The Red Scar) start with 1 use and hold at most 1. the recharge rule: a used ability regains its use only after 5 more players have died since it was used. This replaces the old recharge threshold and the 15/10/5 chart. Every death counts: kills, executions, poison, Sunmark shots and Soulbound deaths (Caden, Nov 17–18). 5 deaths at every player count, small games included (Caden, Nov 17 card).",
   );
   parts.push(
-    "Ash Touched (Caden): exactly 1 per game, placed by the GM for balance and fun. Placement guidance: [placeholder — Ahsoka is writing it]. Caden (Nov 17): any information the Ash Touched player receives may be true or false; the GM sets the chance of a false result (default 50%) and can force each result. Soulbound (Caden): the GM may bind two players; if one dies, both die. Anyone can be Soulbound. Soulbound players are not told they are bound (Caden, Nov 17 card). Caden (Nov 18): Soulbound is in every game with 10 or more players (the GM must place one pair before Round 1); under 10 it is optional.",
+    "Ash Touched (Caden): exactly 1 per game, placed by the GM for balance and fun. Place exactly one Ash Touched player before the first Ash Fall. Do not mark an Ashen player. Caden (Nov 17): any information the Ash Touched player receives may be true or false; the GM sets the chance of a false result (default 50%) and can force each result. Soulbound (Caden): the GM may bind two players; if one dies, both die. Anyone can be Soulbound. Soulbound players are not told they are bound (Caden, Nov 17 card). Caden (Nov 18): Soulbound is in every game with 10 or more players (the GM must place one pair before Round 1); under 10 it is optional.",
   );
   return parts.join(" ");
 }
@@ -1438,7 +1438,7 @@ function maybeSuccession(state: GameState, deadId: string): GameState {
 }
 
 function grantChargesIfMilestone(state: GameState, prevLiving: number): GameState {
-  // Replaced by Caden's 5-player rule (Nov 16, 2026): recharges now happen in applyDeath via rechargeByDeaths.
+  // Replaced by the recharge rule (Nov 16, 2026): recharges now happen in applyDeath via rechargeByDeaths.
   void prevLiving;
   return state;
 }
@@ -2264,6 +2264,14 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
     };
     return next;
   }
+  if (!t.alive) {
+    next = addLog(next, "A Sunmark shot was declared at " + t.name + ", who was already dead. The shot does not kill.");
+    next = {
+      ...next,
+      publicNotices: next.publicNotices.concat(["A Sunmark shot was declared at " + t.name + ".", "The shot did not kill."]),
+    };
+    return next;
+  }
   const convertedParadoxIsAshen = t.roleId === "the-luminary-paradox" && t.team === "Ashen";
   // Caden: misses Lumen, Unaligned, and The Red Scar; kills any other Ashen and an ACTIVE Shadow Blade (pre-takeover Blade is a miss).
   let hit = false;
@@ -2308,23 +2316,66 @@ function applySunmarkShot(state: GameState, actorId: string, targetId: string): 
   return next;
 }
 
+function dayKindOf(state: GameState, p: Player): DayKind {
+  const rid = effectiveRoleId(p);
+  let day: DayKind = roleOf(rid).day;
+  if (p.roleId === "the-echo-thief" && state.echoCopyRoleId !== "") day = roleOf(state.echoCopyRoleId).day;
+  if (p.roleId === "the-luminary-paradox") day = "none";
+  return day;
+}
+
+function lastShotReady(state: GameState, p: Player): boolean {
+  return (
+    p.roleId === "sunmark-shooter" &&
+    p.charges > 0 &&
+    state.phase === "dawnAccord" &&
+    state.hadExecution &&
+    state.lastExecutedRoleId === "sunmark-shooter" &&
+    state.lastExecutedName === p.name
+  );
+}
+
 function resolveLumination(state: GameState): GameState {
   let next = state;
   const acts = state.actions.filter((a: ActionSub) => a.round === state.round && a.phase === "lumination");
-  for (const a of acts) {
+  const ordered = acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") >= 0).concat(acts.filter((a: ActionSub) => a.label.indexOf("Red Scar") < 0));
+  next = addLog(next, "Day resolution: the Self Known question is answered first, from the state before any kill. Then the Red Scar's secret day kill resolves, then the other day actions.");
+  next = answerSelfKnownQuestion(next);
+  for (const a of ordered) {
     const actor = playerById(next.players, a.playerId);
     if (!actor || !actor.alive) continue;
-    if (actor.failsafeCancelled && (a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0)) {
+    const day = dayKindOf(next, actor);
+    if (actor.failsafeCancelled && (a.label.indexOf("Sunmark") >= 0 || a.label.indexOf("Red Scar") >= 0 || a.label.indexOf("Syndic invite") >= 0 || a.label.toLowerCase().indexOf("summon") >= 0)) {
       next = addLog(next, actor.name + "'s day ability was cancelled.");
       if (a.label.indexOf("Red Scar") >= 0 && !a.skip && dd(next, "D48")) next = addResult(next, actor.id, "Your kill failed.");
       continue;
     }
+    if (a.label.indexOf("Syndic invite") >= 0) {
+      if (day !== "invite") continue;
+      if (!a.skip) {
+        for (const tid of a.targets) {
+          const already = next.results.some((r: ResultMsg) => r.playerId === tid && r.round === next.round && r.text.indexOf("The Syndic has invited you") === 0);
+          if (!already) next = inviteToSyndicate(next, actor, tid as string);
+        }
+      }
+      continue;
+    }
+    if (a.label.toLowerCase().indexOf("summon") >= 0) {
+      if (day !== "summon") continue;
+      if (!a.skip && a.targets.length === 2) {
+        next = { ...next, summonedIds: a.targets.slice() };
+        next = addResult(next, actor.id, "You summoned " + a.targets.map((id: string) => nameOfFrom(next, id)).join(" and ") + ".");
+      }
+      continue;
+    }
     if (a.label.indexOf("Sunmark") >= 0) {
+      if (day !== "shot") continue;
       if (a.skip) continue;
       const tid = a.targets[0];
       if (tid) next = applySunmarkShot(next, actor.id, tid);
     }
     if (a.label.indexOf("Red Scar") >= 0) {
+      if (day !== "dayKill") continue;
       if (a.skip) continue;
       const t = a.targets[0] ? playerById(next.players, a.targets[0]) : undefined;
       if (!t || !t.alive) continue;
@@ -2347,7 +2398,7 @@ function resolveLumination(state: GameState): GameState {
       next = grantChargesIfMilestone(next, prev);
     }
   }
-  const dawnNotices = next.pendingLastVision ? next.publicNotices.concat([next.pendingLastVision]) : next.publicNotices;
+  const dawnNotices = next.pendingLastVision ? next.publicNotices.concat([next.pendingLastVision]) : next.publicNotices
   if (next.pendingLastVision) {
     next = addLog(next, "Public: " + next.pendingLastVision);
   }
@@ -2476,7 +2527,7 @@ function voteWeight(state: GameState, p: Player): number {
   if (!votedAsLiving(state, p)) {
     if (!p.finalVoteAvailable) return 0;
     const v = state.votes[p.id];
-    if (!v || v === "SAVE") return 0;
+    if (!v || v === "SAVE" || v === "skip") return 0;
     // Caden (Nov 18): only the first 3 dead votes count (see deadVoteInfo). A dead Voice counts as 1.
     return deadVoteInfo(state).counted.indexOf(p.id) >= 0 ? 1 : 0;
   }
@@ -2751,10 +2802,9 @@ function submitPlayerAction(prev: GameState, p: Player, label: string, targets: 
   }
   // Bug fix (Nov 21 audit): the summon form submits "Necroreclaimer summon" (lower-case), which never matched "Summon",
   // so summons were never recorded (no locked ballots, no 3-vote bundle, no summon chat).
-  if (label.toLowerCase().indexOf("summon") >= 0 && targets.length === 2) {
-    next = { ...next, summonedIds: targets.slice() };
-  }
+  // A day summon is recorded with the other day actions and takes effect when the GM resolves the day.
   if (label.indexOf("Sunmark last shot") >= 0 && targets[0] && !skip) {
+    if (!lastShotReady(prev, p)) return prev;
     next = applySunmarkShot(next, p.id, targets[0] as string);
   }
   if (label.indexOf("Self Known") >= 0) {
@@ -2768,6 +2818,8 @@ function submitPlayerAction(prev: GameState, p: Player, label: string, targets: 
 function inviteToSyndicate(prev: GameState, from: Player, toId: string): GameState {
   const to = playerById(prev.players, toId);
   if (!to) return prev;
+  if (!from.alive || prev.phase !== "lumination" || dayKindOf(prev, from) !== "invite") return prev;
+  if (!to.alive || to.id === from.id || to.syndicateMember) return prev;
   // Caden (Nov 18 card): an invited Ashen can refuse, like any invitee. Refusing means no join and no Syndic death.
   return addResult(
     addLog(prev, from.name + " invited " + to.name + " to the syndicate (private)."),
@@ -2777,6 +2829,13 @@ function inviteToSyndicate(prev: GameState, from: Player, toId: string): GameSta
 }
 
 function answerSyndicateInvite(prev: GameState, p: Player, accept: boolean): GameState {
+  const invited = prev.results.some(
+    (r: ResultMsg) =>
+      r.playerId === p.id &&
+      Number(r.round) === Number(prev.round) &&
+      r.text.indexOf("The Syndic has invited you") === 0,
+  );
+  if (!p.alive || (prev.phase !== "lumination" && prev.phase !== "dawnAccord") || !invited) return prev;
   if (!accept) return addLog(prev, p.name + " declined a syndicate invite.");
   if (p.syndicateMember && p.roleId !== "the-syndic") return addLog(prev, p.name + " is already in the syndicate.");
   const recruit = p.roleId !== "the-syndic" && !p.syndicateMember;
@@ -2838,10 +2897,10 @@ function castPlayerVote(prev: GameState, playerId: string, choice: string): Game
     }
   }
   // Caden (Nov 18): only the first 3 dead votes count per Accord; a later dead voter gets "Max votes reached".
-  if (p && choice !== "SAVE" && deadVoteBlocked(prev, p)) {
+  if (p && choice !== "SAVE" && choice !== "skip" && deadVoteBlocked(prev, p)) {
     return addLog(prev, "Max votes reached: " + p.name + " tried to cast a dead final vote after 3 dead votes were already cast this Accord. Not cast; they keep their final vote (Caden, Nov 18).");
   }
-  if (p && choice !== "SAVE" && isDeadVoter(prev, p) && prev.summonedIds.indexOf(p.id) >= 0 && dd(prev, "D53")) {
+  if (p && choice !== "SAVE" && choice !== "skip" && isDeadVoter(prev, p) && prev.summonedIds.indexOf(p.id) >= 0 && dd(prev, "D53")) {
     return addLog(prev, p.name + " was summoned by The Necroreclaimer this Accord and can't also cast a personal final vote. Not cast; they keep their final vote (" + ddTag("D53") + ").");
   }
   if (p && p.roleId === "the-necroreclaimer" && p.voteSilenced && prev.summonedIds.length === 2) {
@@ -2937,9 +2996,9 @@ function computeDawnBallot(prev: GameState): GameState {
     dawnLivingIds: livingPlayers(prev.players).map((p: Player) => p.id),
   };
   const publicNoms = publicNominationText(next);
-  if (!(next.publicNotices || []).some((n: string) => n.indexOf("Nominations:") === 0)) {
-    next = { ...next, publicNotices: (next.publicNotices || []).concat(["Nominations: " + publicNoms + "."]) };
-  }
+  const nomLine = "Nominations: " + publicNoms + ".";
+  const notices = (next.publicNotices || []).filter((n: string) => n.indexOf("Nominations:") !== 0);
+  next = { ...next, publicNotices: notices.concat([nomLine]) };
   next = addLog(
     next,
     "Dawn Accord ballot (table practice): " +
@@ -2981,12 +3040,15 @@ function enterParadoxFlip(prev: GameState, heads: boolean): GameState {
         ". You gain your own kill every Ash Fall, separate from The Ashen Tyrant's (Caden, Nov 18). You never inherit the Tyrant kill.",
     );
   }
-  return addLog(next, "Coin flip: Tails. The Luminary Paradox is now Ashen, joins the Ashen team chat, and gains a nightly kill.");
+  return addLog(next, "Coin flip: Tails. The Luminary Paradox is now Ashen, learns its teammates, and gains a nightly kill.");
 }
 
 function closeDawnAccord(s: GameState): GameState {
   // Civic Luminary is checked after the Dawn Accord is resolved, including nights with no execution (Design default D2, Nov 21 audit).
   let next = withPublicVotes(s);
+  const record = (next.publicNotices || []).filter((text: string) => text.indexOf("Votes:") === 0 || text.indexOf("Nominations:") === 0 || text.indexOf("Died tonight:") === 0 || text.indexOf("Nobody died tonight.") === 0);
+  if (next.hadExecution && next.lastExecutedName) record.push(next.lastExecutedName + " was executed.");
+  next = { ...next, lastPublicRecord: record.filter((text: string) => !(next.hadExecution && text === "Nobody died tonight.")) };
   next = checkWins(next, true);
   if (next.winner !== "") {
     return addLog(next, next.hadExecution ? "The Dawn Accord is closed." : "No execution this Dawn Accord. The Echo Thief keeps its previous copied ability; spent uses stay spent.");
@@ -3012,7 +3074,7 @@ function answerSelfKnownQuestion(prev: GameState): GameState {
   const roleName = last.extra.indexOf(prefix) === 0 && last.extra.slice(-1) === "?" ? last.extra.slice(prefix.length, -1) : "";
   const actual = roleOf(target.roleId).name === roleName;
   const asker = playerById(prev.players, last.playerId);
-  if (!asker) return prev;
+  if (!asker || !asker.alive || dayKindOf(prev, asker) !== "question") return prev;
   const skr = infoLies(prev, asker, "Self Known question");
   const yes = flipYesNo(actual, skr.lie);
   return addResult(addLog(skr.state, "GM answered The Self Known: " + (yes ? "Yes" : "No") + "."), asker.id, last.extra + " — " + (yes ? "Yes" : "No") + ".");
@@ -3413,7 +3475,7 @@ function ChargePip(props: { held: boolean; usedAt: number; deaths: number }): Re
         {props.held
           ? "After you use it, it comes back once " + RECHARGE_DEATHS + " more players have died."
           : left >= 0
-            ? "Comes back after " + left + " more death" + (left === 1 ? "" : "s") + " (5-player rule: " + RECHARGE_DEATHS + " deaths after you used it)."
+            ? "Comes back after " + left + " more death" + (left === 1 ? "" : "s") + " (recharge rule: " + RECHARGE_DEATHS + " deaths after you used it)."
             : "Comes back once " + RECHARGE_DEATHS + " more players have died after a use."}
       </span>
     </div>
@@ -4425,7 +4487,7 @@ function dayActionForm(
     return (
       <div style={{ color: C.muted }}>
         No use remaining.
-        {left !== undefined ? " You regain 1 use after " + left + " more death" + (left === 1 ? "" : "s") + " (Caden's 5-player rule)." : ""}
+        {left !== undefined ? " You regain 1 use after " + left + " more death" + (left === 1 ? "" : "s") + " (the recharge rule)." : ""}
         <ChargePip held={false} usedAt={p.usedAtDeaths} deaths={props.state.deathCount || 0} />
       </div>
     );
@@ -4993,7 +5055,7 @@ function buildReminders(state: GameState): string[] {
   }
   const atN = state.players.filter((p: Player) => p.ashTouched).length;
   if (state.dealt && atN === 0) {
-    out.push("No player is marked Ash Touched. Caden: exactly 1 per game, placed by the GM for balance and fun. Placement guidance: [placeholder — Ahsoka is writing it]. Set it on the modifier tracker.");
+    out.push("No player is marked Ash Touched. Caden: exactly 1 per game, placed by the GM for balance and fun. Place exactly one Ash Touched player before the first Ash Fall. Do not mark an Ashen player. Set it on the modifier tracker.");
   } else if (atN > 1) {
     out.push(atN + " players are marked Ash Touched. Caden: exactly 1 per game. Clear the extras on the modifier tracker.");
   }
@@ -5288,7 +5350,7 @@ function gmView(props: GmProps): ReactNode {
           ))}
           <div style={{ ...wrap, margin: "8px 0 12px" }}>
             <div style={{ flex: "1 1 200px", color: C.muted, fontSize: 14, lineHeight: 1.5 }}>
-              <span style={labelStyle()}>Recharge (Caden's 5-player rule)</span>
+              <span style={labelStyle()}>Recharge (the recharge rule)</span>
               A used ability comes back only after 5 more players have died since it was used. No setting needed.
             </div>
             <label style={{ flex: "1 1 200px" }}>

@@ -175,6 +175,7 @@ function beatCard(game, action) {
     playerId = action.playerId || recentDeathId(game.engine);
     const player = (game.engine.players || []).find((item) => item.id === playerId);
     if (!player) throw new Error("Pick the fallen player.");
+    if (player.alive) throw new Error("Dawn cards can only name a fallen player.");
   }
   return { arcId: arc.id, beatId: beat.id, playerId };
 }
@@ -208,10 +209,18 @@ export function applyStory(game, action) {
   throw new Error("Unknown story action.");
 }
 
+function playerStoryCard(card) {
+  if (!card) return null;
+  const fallen = card.fallen
+    ? { id: card.fallen.id, name: card.fallen.name }
+    : null;
+  return { ...card, fallen };
+}
+
 export function storyView(game, viewer) {
   const story = ensureStory(game);
   if (viewer.kind !== "gm") {
-    return { storyLock: story.active ? renderCard(game, story.active) : null };
+    return { storyLock: story.active ? playerStoryCard(renderCard(game, story.active)) : null };
   }
   const loaded = loadArcs();
   const arc = arcById(story.arcId) || loaded.arcs[0] || null;

@@ -89,6 +89,7 @@ test("a GM and five players finish a night, a day, and a vote", async () => {
       assert.equal(again.status, 400);
       assert.match(again.data.error, /Nomination submitted/);
     }
+    assert.equal((await gm({ type: "close-nominations" })).status, 200);
     state = (await call(port, "/api/state", { token: gmToken })).data;
     assert.ok(state.ballot.length > 0);
     for (const player of players) {
@@ -98,6 +99,7 @@ test("a GM and five players finish a night, a day, and a vote", async () => {
       assert.equal(changed.status, 400);
     }
     state = (await gm({ type: "resolve" })).data.state;
+    if (state.phase === "dawnAccord" && state.lastShotWindow) state = (await gm({ type: "resolve", skipLastShot: true })).data.state;
     assert.ok(state.phase === "ashFall" || state.phase === "ended");
 
     await call(port, "/api/action", { token: players[0].token, body: { type: "chat", channel: "gm", text: "GM, it is Ava." } });
@@ -110,6 +112,10 @@ test("a GM and five players finish a night, a day, and a vote", async () => {
     assert.equal(team.status, 400);
     const agent = await call(port, `/api/agent/${code}/state`);
     assert.equal(agent.status, 404);
+    const forged = await call(port, "/api/state", { token: "toString" });
+    assert.equal(forged.status, 401);
+    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(health.headers.get("access-control-allow-origin"), null);
   } finally {
     await close();
   }

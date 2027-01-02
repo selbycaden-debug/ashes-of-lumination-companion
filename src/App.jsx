@@ -112,7 +112,7 @@ async function api(path, { token, body, method } = {}) {
  return data;
 }
 
-function useSeat(token) {
+function useSeat(token, onInvalid) {
  const [state, setState] = useState(null);
  const [connected, setConnected] = useState(false);
  const [error, setError] = useState("");
@@ -122,20 +122,34 @@ function useSeat(token) {
  let ws;
  let stop = false;
  let timer;
- const pull = () => api("/api/state", { token }).then(setState).catch((err) => setError(err.message));
+ const pull = () => api("/api/state", { token }).then((next) => {
+  setError("");
+  setState(next);
+ }).catch((err) => {
+  setError(err.message);
+  if (/seat token is not valid/i.test(err.message)) onInvalid?.();
+ });
  const connect = () => {
  const proto = location.protocol === "https:" ? "wss" : "ws";
- ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+ ws = new WebSocket(`${proto}://${location.host}/ws`);
  ws.onopen = () => {
+ ws.send(JSON.stringify({ type: "auth", token }));
  setConnected(true);
  pull();
  };
  ws.onmessage = (event) => {
  const msg = JSON.parse(event.data);
- if (msg.state) setState(msg.state);
+ if (msg.state) {
+  setError("");
+  setState(msg.state);
+ }
  };
- ws.onclose = () => {
+ ws.onclose = (event) => {
  setConnected(false);
+ if (event.code === 4001) {
+  onInvalid?.();
+  return;
+ }
  if (!stop) timer = setTimeout(connect, 1200);
  };
  };
@@ -151,7 +165,7 @@ function useSeat(token) {
  document.removeEventListener("visibilitychange", onVis);
  ws?.close();
  };
- }, [token]);
+ }, [token, onInvalid]);
 
  async function act(action) {
  setError("");
@@ -177,7 +191,12 @@ export default function App() {
  localStorage.setItem(THEME_KEY, next);
  setTheme(next);
  }
- const seat = useSeat(token);
+ const dropSeat = useMemo(() => () => {
+ localStorage.removeItem(TOKEN_KEY);
+ localStorage.removeItem(SAVED_KEY);
+ setToken("");
+ }, []);
+ const seat = useSeat(token, dropSeat);
 
  function remember(next, meta) {
  localStorage.setItem(TOKEN_KEY, next);
@@ -275,16 +294,6 @@ function Gate({ presetCode, onToken }) {
  await api("/api/state", { token: saved.token });
  onToken(saved.token, saved);
  } catch (err) {
- if (saved.kind === "player" && saved.code && saved.name) {
- try {
- const data = await api(`/api/games/${saved.code}/join`, { body: { name: saved.name } });
- onToken(data.token, { name: saved.name, code: data.code, kind: "player" });
- return;
- } catch (joinErr) {
- setError(joinErr.message);
- return;
- }
- }
  setError(err.message);
  } finally {
  setBusy(false);
@@ -396,8 +405,8 @@ function StoryCard({ lock, preview = false }) {
  <div>
  <p className="story-kicker">Fallen in the night</p>
  <h3 data-testid="story-fallen-name">{lock.fallen.name}</h3>
- <p className="story-role">{lock.fallen.roleName}</p>
- <p className="story-team"><i />{lock.fallen.team}</p>
+ {lock.fallen.roleName ? <p className="story-role">{lock.fallen.roleName}</p> : null}
+ {lock.fallen.team ? <p className="story-team"><i />{lock.fallen.team}</p> : null}
  <p className="story-remnant-line">Now a remnant of the vanished</p>
  </div>
  </div>
@@ -593,6 +602,7 @@ function Lobby({ state, act, link }) {
  <section className="panel p-4">
  <h2 className="serif text-2xl">Seats</h2>
  {state.seats.length === 0 && <p className="mt-2">No one has sat down yet. Share the code.</p>}
+ <p className="mt-2 text-sm">If someone loses their phone, free their seat so they can join again from a new one.</p>
  <ul className="mt-2 grid gap-2" data-testid="seat-list">
  {state.seats.map((seat, index) => (
  <li key={seat.id} className="flex items-center justify-between gap-2">
@@ -600,6 +610,7 @@ function Lobby({ state, act, link }) {
  <span className="flex gap-2">
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "up" })}>Up</button>
  <button className="tap rounded-lg border px-3" onClick={() => act({ type: "reorder", name: seat.name, playerId: seat.id, dir: "down" })}>Down</button>
+ <button type="button" className="tap rounded-lg border px-3" data-testid="free-seat" onClick={() => act({ type: "free-seat", name: seat.name })}>Free seat</button>
  </span>
  </li>
  ))}
@@ -651,7 +662,7 @@ function Setup({ state, act }) {
  )}
  <label className="flex items-start gap-3 text-sm">
  <input data-testid="toggle-automate" type="checkbox" className="mt-1 h-5 w-5" checked={!!state.settings?.automate} onChange={(e) => act({ type: "settings", automate: e.target.checked })} />
- <span>Automation. Off, you confirm the Dawn Accord execution yourself. On, resolving applies the vote leader.</span>
+ <span>Automation. The Dawn Accord always follows the counted tally. A tie means no execution.</span>
  </label>
  {count >= 7 ? (
  <Toggle label="Test rule: 75% succession cutoff (off by default; for playtesting, not a core rule)." checked={state.settings.testCutoff75} testid="toggle-cutoff" onChange={(testCutoff75) => act({ type: "settings", testCutoff75 })} />
@@ -857,14 +868,13 @@ function Recap({ recap, gm = false }) {
 }
 
 function PhaseBar({ state, act }) {
- const manualDawn = state.phase === "dawnAccord" && !state.settings?.automate;
  const label = state.phase === "setup" ? "Begin Ash Fall" : state.phase === "ashFall" ? (state.nightOfPeace ? "Resolve the night of peace" : "Resolve night") : state.phase === "lumination" ? "Resolve Lumination" : state.phase === "dawnAccord" ? "Resolve the Dawn Accord" : "Game over";
  const needSoul = state.phase === "setup" && state.soulboundRequired && !state.soulboundPlaced;
  return (
  <div className="panel mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
  <div>
  <p className="text-xs uppercase tracking-[0.18em]">{state.nightOfPeace ? "Night of peace" : labelPhase(state)}</p>
- <p className="text-sm">{state.winReason || (needSoul ? "Place a Soulbound pair, then begin Ash Fall." : manualDawn ? "Choose the execution on the Voting tab. Nothing is applied until you resolve." : "Every action is waiting on you.")}</p>
+ <p className="text-sm">{state.winReason || (needSoul ? "Place a Soulbound pair, then begin Ash Fall." : state.phase === "dawnAccord" ? "The counted tally decides the execution. A tie means no execution." : "Every action is waiting on you.")}</p>
  {state.tallies?.length > 0 && (
  <ul className="mt-2 text-sm" data-testid="tallies">
  {state.tallies.map((row) => <li key={row.id}>{row.name}: {row.votes}</li>)}
@@ -877,13 +887,34 @@ function PhaseBar({ state, act }) {
  {state.voteProgress && (
  <p className="vote-progress" data-testid="vote-progress">{state.voteProgress.voted} of {state.voteProgress.eligible} voted</p>
  )}
+ {state.pendingLivingVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-living-votes">Waiting on votes: {state.pendingLivingVotes.join(", ")}</p>
+ )}
+ {state.pendingDeadVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-dead-votes">Waiting on final votes: {state.pendingDeadVotes.join(", ")}</p>
+ )}
  {state.suggestedWinner && state.phase !== "ended" && (
  <p className="text-sm" data-testid="win-suggestion">{labelSide(state.suggestedWinner)} win condition met. The game stays open until you end it.</p>
  )}
  {state.phase !== "ended" && <EndGame state={state} act={act} />}
- {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && !manualDawn && (
- <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve" })}>
- {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : label}
+ {state.phase === "dawnAccord" && !state.ballotLocked && !state.lastShotWindow && (
+ <button data-testid="close-nominations" className="btn" onClick={() => act({ type: "close-nominations" })}>Close nominations</button>
+ )}
+ {state.phase !== "ended" && state.winner == null && !state.block && !needSoul && (state.phase !== "dawnAccord" || state.ballotLocked || state.lastShotWindow) && (
+ <button data-testid="advance" className="btn" onClick={() => {
+   if (state.phase === "dawnAccord" && state.lastShotWindow) {
+     act({ type: "resolve", skipLastShot: true });
+     return;
+   }
+   if (state.phase === "dawnAccord") {
+     const waiting = [...(state.pendingLivingVotes || []), ...(state.pendingDeadVotes || [])];
+     if (waiting.length && !window.confirm("These players have not voted or saved yet: " + waiting.join(", ") + ". Close voting anyway?")) return;
+     act({ type: "resolve", confirmClose: waiting.length > 0 });
+     return;
+   }
+   act({ type: "resolve" });
+ }}>
+ {state.phase === "ashFall" && state.nightProgress ? `Resolve night (${state.nightProgress.received} of ${state.nightProgress.expected} in)` : state.lastShotWindow ? "Skip the last shot" : label}
  </button>
  )}
  {state.block?.type === "coin" && (
@@ -935,6 +966,7 @@ function GmTable({ state, act }) {
  <button type="button" className="u" data-testid="undo-kill" onClick={() => act({ type: "undo-kill", playerId: player.id })}>Undo kill</button>
  <button type="button" data-testid="gm-mire" disabled={player.alignment === "Ashen"} title={player.alignment === "Ashen" ? "Ashen are immune" : "Set Mire Touched"} onClick={() => act({ type: "gm-mire", playerId: player.id })}>Set Mire Touched</button>
  <button type="button" data-testid="undo-mire" onClick={() => act({ type: "undo-mire", playerId: player.id })}>Undo Mire Touched</button>
+ <button type="button" data-testid="free-seat" onClick={() => act({ type: "free-seat", name: player.name })}>Free seat</button>
  </div>
  <label className="mt-3 grid gap-1 text-xs">
  GM note
@@ -993,6 +1025,14 @@ function GmChat({ state, act }) {
  <input data-testid="chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="Private reply" />
  <button data-testid="chat-send" className="tap rounded-xl px-4">Send</button>
  </form>
+ <div className="mt-4" data-testid="gm-summon-chat">
+ <h3 className="serif text-xl">Summon chat</h3>
+ <p className="text-sm">You can watch this chat. Questions must be yes or no.</p>
+ <div className="mt-2 grid max-h-80 gap-2 overflow-auto text-sm">
+ {(state.chats || []).filter((c) => c.channel === "summon").length === 0 && <p>No summon messages yet.</p>}
+ {(state.chats || []).filter((c) => c.channel === "summon").map((msg) => <p key={msg.id}><span>{msg.name}: </span>{msg.text}</p>)}
+ </div>
+ </div>
  </section>
  );
 }
@@ -1149,7 +1189,6 @@ function NightRow({ action, players, act }) {
 }
 
 function Voting({ state, act }) {
- const [choice, setChoice] = useState("NO_EXEC");
  return (
  <section className="panel grid gap-3 p-4" data-testid="voting-tab">
  <h2 className="serif text-2xl">Nominations</h2>
@@ -1166,22 +1205,19 @@ function Voting({ state, act }) {
  <h2 className="serif text-2xl">Votes</h2>
  {(state.votes || []).length === 0 && <p className="text-sm">No votes yet.</p>}
  {(state.votes || []).map((row) => <p key={row.name} className="text-sm">{row.name} voted {row.choice}.</p>)}
+ {state.pendingLivingVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-living-votes-tab">Waiting on votes: {state.pendingLivingVotes.join(", ")}</p>
+ )}
+ {state.pendingDeadVotes?.length > 0 && (
+ <p className="text-sm" data-testid="pending-dead-votes-tab">Waiting on final votes: {state.pendingDeadVotes.join(", ")}</p>
+ )}
  {(state.tallies || []).length > 0 && (
  <ul className="text-sm">
  {state.tallies.map((row) => <li key={row.id}>{row.name}: {row.votes}</li>)}
  </ul>
  )}
- {state.phase === "dawnAccord" && !state.settings?.automate && (
- <div className="grid gap-2">
- <label className="grid gap-1 text-sm">
- Execution
- <select data-testid="execution-choice" className="tap rounded-xl border px-3" value={choice} onChange={(e) => setChoice(e.target.value)}>
- <option value="NO_EXEC">No execution</option>
- {(state.ballot || []).filter((row) => row.id !== "NO_EXEC").map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
- </select>
- </label>
- <button data-testid="advance" className="btn" onClick={() => act({ type: "resolve", execute: choice })}>Resolve the Dawn Accord</button>
- </div>
+ {state.phase === "dawnAccord" && (
+ <p className="text-sm">The counted tally decides the execution. A tie means no execution. The GM does not override the vote.</p>
  )}
  </section>
  );
@@ -1237,7 +1273,7 @@ function PlayerScreen({ state, act, error, connected, onLeave, theme, onTheme })
  </header>
  <p className="table-rule" data-testid="phone-rule">{PHONE_RULE}</p>
  {state.voteProgress && state.voteProgress.voted < state.voteProgress.eligible && (
- <p className="vote-progress" data-testid="vote-waiting">Waiting on others. {state.voteProgress.voted} of {state.voteProgress.eligible} votes are in.</p>
+ <p className="vote-progress" data-testid="vote-waiting">Waiting on other players.</p>
  )}
  {state.phase === "ended" && state.recap ? <Recap recap={state.recap} /> : (
  <>
@@ -1477,7 +1513,9 @@ function ActionCard({ item, act, art, portraitRoleId }) {
 
 function PlayerChat({ state, act }) {
  const [text, setText] = useState("");
+ const [summonText, setSummonText] = useState("");
  const thread = state.chats.filter((c) => c.channel === "gm");
+ const summon = state.chats.filter((c) => c.channel === "summon");
  return (
  <section className="panel p-4">
  <p className="text-sm">Private notes to the GM. Talk with the table in person.</p>
@@ -1489,6 +1527,19 @@ function PlayerChat({ state, act }) {
  <input data-testid="chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={text} onChange={(e) => setText(e.target.value)} placeholder="Private note to the GM" />
  <button data-testid="chat-send" className="tap rounded-xl px-4">Send</button>
  </form>
+ {state.summonChat && (
+ <div className="mt-4" data-testid="summon-chat">
+ <p className="text-sm">Summon chat. Questions must be yes or no. The first answer must be truthful. The GM can watch.</p>
+ <div className="mt-2 grid max-h-80 gap-2 overflow-auto text-sm" data-testid="summon-chat-log">
+ {summon.length === 0 && <p>No summon messages yet.</p>}
+ {summon.map((msg) => <p key={msg.id}><span>{msg.name}: </span>{msg.text}</p>)}
+ </div>
+ <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); act({ type: "chat", channel: "summon", text: summonText }).then(() => setSummonText("")); }}>
+ <input data-testid="summon-chat-input" className="tap min-w-0 flex-1 rounded-xl border px-3" value={summonText} onChange={(e) => setSummonText(e.target.value)} placeholder="Yes-or-no question" />
+ <button data-testid="summon-chat-send" className="tap rounded-xl px-4">Send</button>
+ </form>
+ </div>
+ )}
  </section>
  );
 }

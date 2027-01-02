@@ -38,7 +38,7 @@
           "id": "ash-fall",
           "name": "Ash Fall",
           "mark": ["Ash Fall"],
-          "text": "Ash Fall is the night. Night abilities are sent privately to the GM, and the Ashen Tyrant may kill from the very first Ash Fall."
+          "text": "Ash Fall is the night. Night abilities are sent privately to the GM, and The Ashen Tyrant may kill from the very first Ash Fall."
         },
         {
           "id": "dawn-accord",
@@ -110,7 +110,7 @@
           "id": "active-shadow-blade",
           "name": "Active Shadow Blade",
           "mark": ["active Shadow Blade", "Shadow Blade"],
-          "text": "The Shadow Blade becomes active the moment the Ashen Tyrant dies, and takes over the Tyrant's kill. The takeover is secret.",
+          "text": "The Shadow Blade becomes active the moment The Ashen Tyrant dies, and takes over the Tyrant's kill. The takeover is secret.",
           "more": "Killing the active Shadow Blade is an immediate Lumen win. The Shadow Blade wins only alone, as the last one standing. Former Ashen do not share that win."
         },
         {
@@ -149,7 +149,7 @@
           "id": "succession",
           "name": "Succession",
           "mark": ["succession"],
-          "text": "When the Ashen Tyrant dies, the nightly kill passes to the first living heir: the Shadow Blade, then the Red Scar, then the Ashen Mirebane, then the Echo Thief.",
+          "text": "When The Ashen Tyrant dies, the nightly kill passes to the first living heir: the Shadow Blade, then the Red Scar, then the Ashen Mirebane, then the Echo Thief.",
           "more": "If the Shadow Blade does not take the kill, it can pass at most twice. If no heir is alive, or both passes are used up, the Lumen win."
         }
       ]
