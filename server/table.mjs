@@ -1003,7 +1003,7 @@ export function viewFor(state, viewer, extras) {
     menu: menuFor(state, self),
     mindList: self.roleId === "the-ashen-mind" ? mindRoster(state) : undefined,
     reveal: mindReveal(base.reveal, self, state),
-    chats: chatsFor(extras.chats, self, { ...viewer, summonedIds: state.summonedIds || [] }),
+    chats: chatsFor(extras.chats, self, { ...viewer, summonedIds: state.summonedIds || [], round: state.round, summonOpen: summonChatOpen(state, self) }),
     publicLog: playerPublicLog(state),
     summonChat: summonChatOpen(state, self),
   };
@@ -1022,8 +1022,10 @@ function mindReveal(reveal, self, state) {
 function chatsFor(chats, self, viewer) {
   return (chats || []).filter((c) => {
     if (c.channel === "summon") {
-      if (!self) return false;
-      return self.roleId === "the-necroreclaimer" || self.tempRoleId === "the-necroreclaimer" || (viewer.summonedIds || []).includes(self.id);
+      if (!self || !viewer.summonOpen) return false;
+      if (Number(c.round) !== Number(viewer.round)) return false;
+      const necro = self.alive && (self.roleId === "the-necroreclaimer" || self.tempRoleId === "the-necroreclaimer");
+      return necro || (viewer.summonedIds || []).includes(self.id);
     }
     if (c.channel === "ashen") return false;
     if (c.channel !== "gm") return false;
@@ -1712,7 +1714,8 @@ function lastShotTaken(state) {
 function summonChatOpen(state, player) {
   if (!player || !(state.summonedIds || []).length) return false;
   if (state.phase !== "lumination" && state.phase !== "dawnAccord") return false;
-  return player.roleId === "the-necroreclaimer" || player.tempRoleId === "the-necroreclaimer" || (state.summonedIds || []).includes(player.id);
+  const necro = player.alive && (player.roleId === "the-necroreclaimer" || player.tempRoleId === "the-necroreclaimer");
+  return necro || (state.summonedIds || []).includes(player.id);
 }
 
 export function finishedRecord(engine, meta) {

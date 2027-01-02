@@ -191,7 +191,29 @@ test("summon chat is visible to the Necroreclaimer, the summoned players, and th
     assert.equal((ann.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?"), true);
     assert.equal((ann.chats || []).some((row) => /Too early|Still too early/.test(row.text)), false);
     assert.equal((cara.chats || []).some((row) => row.channel === "summon"), false);
-    assert.equal((gmState.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?"), true);
+    assert.equal((gmState.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?" && row.round === gmState.round), true);
+    const living = ["Nec", "Tor", "Cara"];
+    for (const name of living) {
+      const seat = seats.find((item) => item.name === name);
+      const view = await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${seat.token}` } }).then((res) => res.json());
+      const other = view.seats.find((person) => person.alive && person.name !== name) || view.seats.find((person) => person.alive);
+      await act(seat.token, { type: "submit", kind: "nomination", targetId: other.id });
+    }
+    assert.equal((await gm({ type: "close-nominations" })).status, 200);
+    for (const name of living) {
+      const seat = seats.find((item) => item.name === name);
+      assert.equal((await act(seat.token, { type: "vote", choice: "skip" })).status, 200);
+    }
+    const after = await gm({ type: "resolve", confirmClose: true });
+    assert.equal(after.status, 200, after.data.error || "");
+    const necAfter = await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${nec.token}` } }).then((res) => res.json());
+    const annAfter = await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${seats.find((s) => s.name === "Ann").token}` } }).then((res) => res.json());
+    const gmAfter = await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { authorization: `Bearer ${created.gmToken}` } }).then((res) => res.json());
+    assert.equal((necAfter.chats || []).some((row) => row.channel === "summon"), false);
+    assert.equal((annAfter.chats || []).some((row) => row.channel === "summon"), false);
+    assert.equal((gmAfter.chats || []).some((row) => row.channel === "summon" && row.text === "Is Tor Ashen?"), true);
+    const late = await act(nec.token, { type: "chat", channel: "summon", text: "After the summon" });
+    assert.equal(late.status, 400);
   } finally {
     await close();
   }

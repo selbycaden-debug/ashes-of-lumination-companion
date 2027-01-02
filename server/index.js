@@ -116,7 +116,21 @@ function idleLimitMs() {
 function configuredOrigins() {
   const raw = String(process.env.ALLOWED_ORIGINS || "").trim();
   if (!raw) return DEFAULT_APP_ORIGINS;
-  return raw.split(",").map((item) => item.trim()).filter(Boolean);
+  const origins = [];
+  for (const item of raw.split(",").map((part) => part.trim()).filter(Boolean)) {
+    try {
+      const parsed = new URL(item);
+      if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.origin === item.replace(/\/$/, "")) origins.push(parsed.origin);
+      else console.warn("ALLOWED_ORIGINS ignored a malformed origin: " + item);
+    } catch {
+      console.warn("ALLOWED_ORIGINS ignored a malformed origin: " + item);
+    }
+  }
+  if (!origins.length) {
+    console.warn("ALLOWED_ORIGINS is malformed. Using the default WebSocket origin allowlist.");
+    return DEFAULT_APP_ORIGINS;
+  }
+  return origins;
 }
 
 function originAllowed(req, production) {
@@ -169,6 +183,7 @@ function readBody(req) {
 
 export async function start(port = 0, options = {}) {
   const production = typeof options.production === "boolean" ? options.production : process.env.NODE_ENV === "production";
+  configuredOrigins();
   const db = await load();
   db.games = dict(db.games);
   const sockets = new Map();
@@ -294,11 +309,11 @@ export async function start(port = 0, options = {}) {
       if (action.channel === "summon") {
         if (from === "gm") throw new Error("The GM can watch the summon chat.");
         const summoned = game.engine.summonedIds || [];
-        const necro = who && (who.roleId === "the-necroreclaimer" || who.tempRoleId === "the-necroreclaimer");
+        const necro = who && who.alive && (who.roleId === "the-necroreclaimer" || who.tempRoleId === "the-necroreclaimer");
         if (!summoned.length) throw new Error("The summon chat is closed.");
         if (!who || (!necro && !summoned.includes(who.id))) throw new Error("The summon chat is closed.");
         if (game.engine.phase !== "lumination" && game.engine.phase !== "dawnAccord") throw new Error("The summon chat is closed.");
-        game.chats.push({ id: game.seq++, channel: "summon", from, playerId: who.id, name, seatName, text });
+        game.chats.push({ id: game.seq++, channel: "summon", round: game.engine.round, from, playerId: who.id, name, seatName, text });
       } else {
         game.chats.push({ id: game.seq++, channel: "gm", from, playerId: who?.id || playerId, name, seatName, text });
       }
@@ -470,7 +485,6 @@ export async function start(port = 0, options = {}) {
     const cutoff = Date.now() - idleMs;
     let changed = false;
     for (const [code, game] of Object.entries(db.games)) {
-      if ((sockets.get(code) || []).size > 0) continue;
       if ((game.lastActive || 0) > cutoff) continue;
       for (const client of sockets.get(code) || []) {
         try { client.ws.close(4001, "table expired"); } catch {}

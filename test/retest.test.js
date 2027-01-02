@@ -206,8 +206,8 @@ test("idle rooms expire and names stay in a short safe character set", async () 
   }
 });
 
-test("an open WebSocket keeps an idle room from expiring", async () => {
-  const { port, close } = await start(0, { idleMs: 80 });
+test("an active WebSocket keeps a room alive, and a silent socket does not", async () => {
+  const { port, close } = await start(0, { idleMs: 120 });
   try {
     const created = await call(port, "/api/games", { body: { gmName: "Caden" } });
     const ws = await openSocket(port);
@@ -217,13 +217,34 @@ test("an open WebSocket keeps an idle room from expiring", async () => {
     });
     ws.send(JSON.stringify({ type: "auth", token: created.data.gmToken }));
     await authed;
-    await new Promise((resolve) => setTimeout(resolve, 220));
-    ws.send(JSON.stringify({ type: "ping" }));
+    const started = Date.now();
+    while (Date.now() - started < 280) {
+      ws.send(JSON.stringify({ type: "ping" }));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
     assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).status, 200);
-    ws.close();
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    const closed = new Promise((resolve) => ws.once("close", () => resolve()));
+    await new Promise((resolve) => setTimeout(resolve, 280));
+    await closed;
     assert.equal((await call(port, "/api/state", { token: created.data.gmToken })).status, 401);
   } finally {
     await close();
+  }
+});
+
+test("a malformed ALLOWED_ORIGINS value logs a startup warning", async () => {
+  const previous = process.env.ALLOWED_ORIGINS;
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (message) => warnings.push(String(message));
+  process.env.ALLOWED_ORIGINS = "not a url, also-bad";
+  const { close } = await start(0, { production: true });
+  try {
+    assert.ok(warnings.some((line) => /ALLOWED_ORIGINS/.test(line) && /malformed|ignored/.test(line)));
+  } finally {
+    console.warn = original;
+    await close();
+    if (previous == null) delete process.env.ALLOWED_ORIGINS;
+    else process.env.ALLOWED_ORIGINS = previous;
   }
 });
